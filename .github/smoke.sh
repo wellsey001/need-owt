@@ -20,7 +20,14 @@ adb shell settings put global hide_error_dialogs 1
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
 sleep 20   # let the emulator settle after starting
 
-dump() { rm -f "$OUT/ui.xml"; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1; }
+read_screen() { rm -f "$OUT/ui.xml"; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1; }
+dump() { # a slow emulator's own apps can freeze and put a pop-up over everything
+  read_screen
+  for _ in 1 2 3; do
+    grep -q "isn.t responding" "$OUT/ui.xml" 2>/dev/null || return
+    w=$(find_it "Wait"); [ -n "$w" ] && adb shell input tap $(echo $w | awk '{print int(($1+$3)/2), int(($2+$4)/2)}'); sleep 5; read_screen
+  done
+}
 find_it() { grep -oE "(text|content-desc)=\"$1\"[^>]*bounds=\"[^\"]*\"" "$OUT/ui.xml" | tail -1 | sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]"/\1 \2 \3 \4/'; }
 tap() { alive; for _ in 1 2 3; do dump; b=$(find_it "$1"); if [ -n "$b" ]; then set -- $b; adb shell input tap $((($1+$3)/2)) $((($2+$4)/2)); sleep 2; return; fi; sleep 2; done; echo "MISSING on screen: $1"; }
 see() { for _ in 1 2 3 4; do dump; [ -n "$(find_it "$1")" ] && { echo "ok: $1"; return; }; sleep 2; done; echo "MISSING on screen: $1"; }
@@ -28,6 +35,7 @@ shot() { sleep "${2:-2}"; adb exec-out screencap -p > "$OUT/$1.png"; }
 icon() { adb shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $PKG/.MainActivity; }
 adb logcat -c; adb logcat -b crash -c
 
+dump   # clears any pop-up first
 icon; sleep 1; for n in 1 2 3; do adb exec-out screencap -p > $OUT/00-opening-$n.png; done
 shot 01-join 5
 [ -n "$(adb shell pidof $PKG)" ] || { echo "It didn't open"; end; }
