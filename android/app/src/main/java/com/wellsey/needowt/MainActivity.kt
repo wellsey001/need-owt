@@ -88,7 +88,7 @@ class MainActivity : Activity() {
     private fun build() {
         Pal.init(this)
         window.statusBarColor = Pal.red
-        window.insetsController?.setSystemBarsAppearance(0, android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS)
+        window.decorView.windowInsetsController?.setSystemBarsAppearance(0, android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS)
         bar = hbox().apply { pad(16, 4, 4, 0); minimumHeight = dp(60) }
         offline = label("No connection. Changes are saved and will be sent when it's back.", 15f, Color.WHITE).apply { setBackgroundColor(Pal.INK); gravity = Gravity.CENTER; pad(12, 5, 12, 5) }
         rows = vbox().apply { pad(12, 32, 12, 24) }

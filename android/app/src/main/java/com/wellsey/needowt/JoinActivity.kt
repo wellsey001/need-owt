@@ -30,7 +30,7 @@ class JoinActivity : Activity() {
         }
         window.statusBarColor = Pal.red
         window.navigationBarColor = Pal.red
-        window.insetsController?.setSystemBarsAppearance(0, android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS)
+        window.decorView.windowInsetsController?.setSystemBarsAppearance(0, android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS)
 
         val card = vbox().apply { background = rounded(Pal.bg, dp(18)); pad(18, 18, 18, 18) }
         fun name(s: String) = card.addView(label(s, 15f, Pal.sub, Font.BOLD).apply { pad(2, 12, 0, 5) })

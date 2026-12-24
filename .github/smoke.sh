@@ -2,6 +2,9 @@
 # Uses the app on an emulator the way a person would, against a real server, and saves what it looks like.
 PKG=com.wellsey.needowt
 OUT=smoke; mkdir -p $OUT
+adb() { timeout 40 "$(type -P adb)" "$@"; }   # nothing is allowed to hang
+end() { adb logcat -d -b crash > "$OUT/crash.txt"; if [ -s $OUT/crash.txt ]; then echo "=== CRASH ==="; head -60 $OUT/crash.txt; else echo "No crashes"; fi; exit 0; }
+alive() { adb shell true || { echo "The emulator has died"; end; }; }
 S=http://127.0.0.1:42070
 (cd server && SETUP_CODE=SETUPCODE1 DATA_DIR=/tmp/needowt node src/index.js > /tmp/server.log 2>&1 &)
 sleep 2
@@ -19,7 +22,7 @@ sleep 20   # let the emulator settle after starting
 
 dump() { rm -f "$OUT/ui.xml"; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1; }
 find_it() { grep -oE "(text|content-desc)=\"$1\"[^>]*bounds=\"[^\"]*\"" "$OUT/ui.xml" | tail -1 | sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]"/\1 \2 \3 \4/'; }
-tap() { for _ in 1 2 3; do dump; b=$(find_it "$1"); if [ -n "$b" ]; then set -- $b; adb shell input tap $((($1+$3)/2)) $((($2+$4)/2)); sleep 2; return; fi; sleep 2; done; echo "MISSING on screen: $1"; }
+tap() { alive; for _ in 1 2 3; do dump; b=$(find_it "$1"); if [ -n "$b" ]; then set -- $b; adb shell input tap $((($1+$3)/2)) $((($2+$4)/2)); sleep 2; return; fi; sleep 2; done; echo "MISSING on screen: $1"; }
 see() { for _ in 1 2 3 4; do dump; [ -n "$(find_it "$1")" ] && { echo "ok: $1"; return; }; sleep 2; done; echo "MISSING on screen: $1"; }
 shot() { sleep "${2:-2}"; adb exec-out screencap -p > "$OUT/$1.png"; }
 icon() { adb shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $PKG/.MainActivity; }
@@ -27,6 +30,7 @@ adb logcat -c; adb logcat -b crash -c
 
 icon; sleep 1; for n in 1 2 3; do adb exec-out screencap -p > $OUT/00-opening-$n.png; done
 shot 01-join 5
+[ -n "$(adb shell pidof $PKG)" ] || { echo "It didn't open"; end; }
 adb shell "am start -a android.intent.action.VIEW -d 'needowt://join?server=http%3A%2F%2F10.0.2.2%3A42070&code=$CODE'"; shot 02-invite 3
 tap "So people know who added what"; adb shell input text Ann; tap Join; shot 03-empty 4
 tap "Need owt?"; adb shell input text "2%spints%sof%smilk,eggs,6%sbananas,tinned%stomatoes,bog%sroll"; shot 04-typing 1; adb shell input keyevent KEYCODE_ENTER; shot 05-added 2
@@ -50,6 +54,4 @@ adb shell dumpsys notification --noredact | grep -E "android.title=|android.text
 adb shell cmd statusbar collapse
 adb shell cmd uimode night yes; adb shell am force-stop $PKG; icon; shot 16-dark 6
 
-adb logcat -d -b crash > "$OUT/crash.txt"
-if [ -s $OUT/crash.txt ]; then echo "=== CRASH ==="; cat $OUT/crash.txt; else echo "No crashes"; fi
-exit 0
+end
