@@ -61,6 +61,15 @@ class RulesTest {
         assertEquals(1 to 0, s.lists[0].open.size to s.lists[0].missing.size)
     }
 
+    @Test fun updates() {
+        assertTrue(Release.newer("1.1.10", "1.1.9")); assertTrue(Release.newer("1.2", "1.1.9"))
+        assertTrue(!Release.newer("1.1.9", "1.1.9")); assertTrue(!Release.newer("1.1.7", "1.1.10"))
+        val o = JSONObject("{\"tag_name\":\"v1.1.7\",\"body\":null,\"assets\":[{\"name\":\"a.txt\"},{\"name\":\"NeedOwt.apk\",\"size\":5,\"digest\":\"sha256:ab\",\"browser_download_url\":\"https://github.com/x.apk\"}]}")
+        assertEquals(Release("1.1.7", "", "https://github.com/x.apk", 5, "sha256:ab"), Release.from(o))
+        o.getJSONArray("assets").getJSONObject(1).put("browser_download_url", "https://evil.example/x.apk")
+        assertEquals(null, Release.from(o))
+    }
+
     @Test fun shopNewsOnce() {
         val old = state()
         val now = old.copy(lists = listOf(old.lists[0].copy(trip = Shopping("b", System.currentTimeMillis(), "Aldi"))))

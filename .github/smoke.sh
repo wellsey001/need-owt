@@ -69,6 +69,12 @@ shot 13-widget 1; tap "Ham"; shot 14-widget-ticked 3
 adb shell cmd statusbar expand-notifications; shot 15-alert 2
 adb shell dumpsys notification --noredact | grep -E "android.title=|android.text="
 adb shell cmd statusbar collapse
+adb shell cmd uimode night no
+# Updating itself to the version people have now
+adb shell dumpsys package $PKG | grep -m1 versionName
+adb shell appops set $PKG REQUEST_INSTALL_PACKAGES allow
+icon; sleep 6; shot 15a-update-bar 1; tap "Update"; shot 15b-update 1; tap "Update"; shot 15c-updating 1; sleep 12; shot 15d-confirm 1; tap "Update"; sleep 15
+adb shell dumpsys package $PKG | grep -m1 versionName
 adb shell cmd uimode night yes; adb shell am force-stop $PKG; icon; shot 16-dark 6
 
 end

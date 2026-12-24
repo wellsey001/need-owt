@@ -26,7 +26,8 @@ jobs:
 
       - name: Build
         working-directory: android
-        run: gradle assembleDebug --no-daemon
+        # Built as an old version, so there's a real update to find and install at the end
+        run: GITHUB_RUN_NUMBER=1 gradle assembleDebug --no-daemon
 
       - name: Enable KVM
         run: |
