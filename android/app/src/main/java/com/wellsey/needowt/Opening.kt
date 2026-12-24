@@ -76,7 +76,7 @@ private class OpeningView(ctx: Context, private val over: (View) -> Unit) : View
     private val clock = ValueAnimator.ofFloat(0f, 1.75f).apply {
         duration = 1750
         interpolator = LinearInterpolator()
-        addUpdateListener { t = it.animatedValue as Float; invalidate(); if (t >= 1.75f) end() }
+        addUpdateListener { t = it.animatedValue as Float; invalidate(); if (t >= 1.75f) leave() }
     }
 
     init {
@@ -87,10 +87,10 @@ private class OpeningView(ctx: Context, private val over: (View) -> Unit) : View
     override fun onAttachedToWindow() { super.onAttachedToWindow(); clock.start() }
     override fun onDetachedFromWindow() { clock.cancel(); super.onDetachedFromWindow() }
 
-    private fun end() { if (!finished) { finished = true; over(this) } }
+    private fun leave() { if (!finished) { finished = true; over(this) } }
 
     @SuppressLint("ClickableViewAccessibility")
-    override fun onTouchEvent(e: MotionEvent): Boolean { if (e.action == MotionEvent.ACTION_DOWN) end(); return true }
+    override fun onTouchEvent(e: MotionEvent): Boolean { if (e.action == MotionEvent.ACTION_DOWN) leave(); return true }
 
     /** How far through the stretch from [a] to [b], 0 to 1. */
     private fun part(a: Float, b: Float) = ((t - a) / (b - a)).coerceIn(0f, 1f)

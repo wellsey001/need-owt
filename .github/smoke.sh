@@ -3,7 +3,7 @@
 PKG=com.wellsey.needowt
 OUT=smoke; mkdir -p $OUT
 adb() { timeout 40 "$(type -P adb)" "$@"; }   # nothing is allowed to hang
-end() { adb logcat -d -b crash > "$OUT/crash.txt"; if [ -s $OUT/crash.txt ]; then echo "=== CRASH ==="; head -60 $OUT/crash.txt; else echo "No crashes"; fi; exit 0; }
+end() { pkill -f src/index.js; adb logcat -d -b crash > "$OUT/crash.txt"; if [ -s $OUT/crash.txt ]; then echo "=== CRASH ==="; grep -m12 -A14 "FATAL" $OUT/crash.txt; else echo "No crashes"; fi; exit 0; }
 alive() { adb shell true || { echo "The emulator has died"; end; }; }
 S=http://127.0.0.1:42070
 (cd server && SETUP_CODE=SETUPCODE1 DATA_DIR=/tmp/needowt node src/index.js > /tmp/server.log 2>&1 &)
