@@ -57,6 +57,7 @@ class JoinActivity : Activity() {
         card.addView(wrong)
         lateinit var go: Button
         fun join() {
+            if (go.busy) return
             wrong.visibility = View.GONE
             if (Store.signedIn) {
                 go.busy = true
@@ -84,9 +85,9 @@ class JoinActivity : Activity() {
             isFillViewport = true
             addView(vbox().apply {
                 gravity = Gravity.CENTER
-                pad(16, 24, 16, 24)
-                addView(ImageView(context).apply { setImageResource(R.drawable.ic_launcher_front); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }, lp(dp(180), dp(150)))
-                addView(label("Need Owt?", 48f, Color.WHITE, Font.BRAND).apply { pad(0, 0, 0, 16) }, lp(WRAP, WRAP))
+                pad(16, 12, 16, 16)
+                addView(ImageView(context).apply { setImageResource(R.drawable.ic_launcher_front); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }, lp(dp(150), dp(120)))
+                addView(label("Need Owt?", 48f, Color.WHITE, Font.BRAND).apply { pad(0, 0, 0, 12); includeFontPadding = false }, lp(WRAP, WRAP))
                 addView(card, lp(MATCH, WRAP))
             })
         })

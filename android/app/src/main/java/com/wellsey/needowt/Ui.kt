@@ -365,9 +365,11 @@ fun View.hideKeyboard() {
 
 fun EditText.onDone(go: () -> Unit) {
     imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+    var last = 0L
     setOnEditorActionListener { _, id, e ->
-        // Some keyboards send a key press rather than the action, twice: down and up
-        if (id == android.view.inputmethod.EditorInfo.IME_ACTION_DONE || e?.action == android.view.KeyEvent.ACTION_DOWN) go()
+        // Some keyboards send the key press as well as the action, and one press should count once
+        val now = android.os.SystemClock.uptimeMillis()
+        if ((id == android.view.inputmethod.EditorInfo.IME_ACTION_DONE || e?.action == android.view.KeyEvent.ACTION_DOWN) && now - last > 500) { last = now; go() }
         true
     }
 }

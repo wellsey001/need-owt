@@ -40,7 +40,7 @@ icon; sleep 1; for n in 1 2 3; do adb exec-out screencap -p > $OUT/00-opening-$n
 shot 01-join 5
 [ -n "$(adb shell pidof $PKG)" ] || { echo "It didn't open"; end; }
 adb shell "am start -a android.intent.action.VIEW -d 'needowt://join?server=http%3A%2F%2F10.0.2.2%3A42070&code=$CODE'"; shot 02-invite 3
-tap "So people know who added what"; adb shell input text Ann; tap Join; shot 03-empty 4
+tap "So people know who added what"; adb shell input text Ann; sleep 2; adb shell input keyevent KEYCODE_ENTER; shot 03-empty 4
 tap "Need owt."; adb shell input text "2%spints%sof%smilk,"; sleep 4; adb shell input text "eggs,6%sbananas"; shot 04-typing 4; adb shell input keyevent KEYCODE_ENTER; shot 05-added 2
 adb shell input text "tinned%stomatoes"; sleep 4; adb shell input keyevent KEYCODE_ENTER; sleep 2; adb shell input keyevent KEYCODE_BACK; sleep 1
 bob_adds "Dog food" pets; see "Dog food, added by Bob"
@@ -52,9 +52,9 @@ tap "Big shop. Switch list"; shot 09-lists 1; adb shell input keyevent KEYCODE_B
 # A message shared from another app
 adb shell "am start -a android.intent.action.SEND -t text/plain -n $PKG/.MainActivity --es android.intent.extra.TEXT 'Can you get jam, crisps and 2 tins of beans please x'"
 shot 09a-shared 3; tap "Add 3"; see "Beans, 2 tins"
-tap "More ways to add"; shot 09b-more 1; tap "Scan a barcode"; shot 09c-scan 5; tap "Type it instead"; adb shell input text "Firelighters"; sleep 2; shot 09d-name 1; adb shell input keyevent KEYCODE_ENTER; see "Firelighters"
-tap "More ways to add"; tap "Saved meals"; tap "New meal"; tap "Spag bol"; adb shell input text "Chilli"; tap "500g mince.*"; adb shell input text "Kidney%sbeans"; adb shell input keyevent KEYCODE_BACK; sleep 1; shot 09e-meal 1; tap "Save"; shot 09f-meals 3; tap "Chilli"; shot 09g-pick 1; tap "Add 1"; see "Kidney beans"
-tap "I.m at the shop"; tap "Add a shop"; tap "Aldi"; adb shell input text "Tesco"; adb shell input keyevent KEYCODE_BACK; sleep 1; tap "Household"; tap "Bakery"; shot 09h-shop 1; adb shell input swipe 540 1700 540 400; sleep 1; tap "Save"; sleep 2; shot 09i-shops 1; tap "Tesco"; shot 09j-at-shop 3; see "You.re at Tesco"
+tap "More ways to add"; shot 09b-more 1; tap "Scan a barcode"; shot 09c-scan 5; tap "Type it instead"; adb shell input text "Firelighters"; sleep 2; shot 09d-name 1; adb shell input keyevent KEYCODE_ENTER; sleep 1; see "Firelighters"
+tap "More ways to add"; tap "Saved meals"; tap "New meal"; tap "Spag bol"; adb shell input text "Chilli"; tap '500g mince[^"]*'; adb shell input text "Kidney%sbeans"; adb shell input keyevent KEYCODE_BACK; sleep 1; shot 09e-meal 1; tap "Save"; shot 09f-meals 3; tap "Chilli"; shot 09g-pick 1; tap "Add 1"; see "Kidney beans"
+tap "I.m at the shop"; tap "Add a shop"; tap "Aldi"; adb shell input text "Tesco"; adb shell input keyevent KEYCODE_BACK; sleep 1; tap "Frozen"; tap "Bakery"; shot 09h-shop 1; adb shell input swipe 540 1700 540 400; sleep 1; tap "Save"; sleep 2; shot 09i-shops 1; tap "Tesco"; shot 09j-at-shop 3; see "You.re at Tesco"
 tap "Edit Jam"; tap "Can.t get it"; shot 09k-missing 2; adb shell input swipe 540 1500 540 400; shot 09l-missing 1
 tap "Finished"; adb shell input swipe 540 500 540 1700; tap "Finished"; see "I.m at the shop (Tesco)"
 # No signal: changes wait, then go
