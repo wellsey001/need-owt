@@ -79,6 +79,13 @@ class SettingsActivity : Activity() {
             switchRow("Opening animation", "Plays when you open the app", Opening.isOn(this)) { Opening.setOn(this, it) },
             settingRow("Seasonal looks", Seasonal.mode(this).label + " · " + Seasonal.BLURB) { Seasonal.choose(this) { draw() } })
 
+        val newer = Updates.found(this)
+        val knockOff = Updates.hasKnockOff(this)
+        section("Updates",
+            if (newer != null) settingRow("Version ${newer.version} is out", "You have ${Updates.version(this)}. Tap to update.", Pal.link) { Updates.show(this, newer) }
+            else settingRow("Version ${Updates.version(this)}", if (looking) "Checking…" else "Tap to check for updates") { check() },
+            switchRow("Tell me about updates", if (knockOff) "Knock-Off does this already, so you can leave it off" else "Shows at the top of your list when there's a new version", Updates.isOn(this)) { Updates.setOn(this, it) })
+
         section("Signing out",
             settingRow("Sign out other devices", "Do this if you lose a phone", Pal.link) {
                 sure("Sign out other devices?", "Only this one will stay signed in.", "Sign them out") { s ->
@@ -92,8 +99,19 @@ class SettingsActivity : Activity() {
                     Store.ask("POST", "/api/me/signout", JSONObject()) { _, _ -> s.dismiss(); Store.forget() }
                 }
             })
-        val v = packageManager.getPackageInfo(packageName, 0).versionName
-        body.addView(label("Need Owt? $v", 14f, Pal.sub).apply { pad(4, 18, 0, 0) })
+    }
+
+    private var looking = false
+    private fun check() {
+        if (looking) return
+        looking = true
+        draw()
+        Updates.look(this) { r, e ->
+            looking = false
+            if (isFinishing || isDestroyed) return@look
+            draw()
+            if (r != null) Updates.show(this, r) else say(e ?: "You have the latest version.")
+        }
     }
 
     private fun say(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()

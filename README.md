@@ -38,7 +38,7 @@ Without this it still works: changes made while you're out are sent when you're 
 
 ## 3. Get the app
 
-**[NeedOwt.apk](https://github.com/wellsey001/need-owt/releases/latest/download/NeedOwt.apk)**, or find it in Knock-Off.
+**[NeedOwt.apk](https://github.com/wellsey001/need-owt/releases/latest/download/NeedOwt.apk)**, or find it in Knock-Off. Without Knock-Off, the app checks for new versions itself and can install them.
 
 On an iPhone, open an invite link in Safari, then Share → Add to Home Screen.
 

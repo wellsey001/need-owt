@@ -185,6 +185,10 @@ class Button(ctx: Context, s: String, back: Int, private val fore: Int, border: 
 
     override fun getAccessibilityClassName(): CharSequence = "android.widget.Button"
 
+    var title: String
+        get() = text.text.toString()
+        set(v) { text.text = v }
+
     /** Greyed out while it waits for an answer. */
     var busy = false
         set(v) { field = v; isEnabled = !v; alpha = if (v) 0.55f else 1f }

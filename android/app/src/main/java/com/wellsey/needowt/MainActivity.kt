@@ -82,6 +82,7 @@ class MainActivity : Activity() {
         Live.want("screen", true)
         Jobs.start(this)
         Store.sync()
+        Updates.glance(this) { if (!isFinishing && !isDestroyed) draw() }
         draw()
     }
 
@@ -331,6 +332,20 @@ class MainActivity : Activity() {
 
     // ---------- at the shop ----------
 
+    /** A newer version, for people without Knock-Off. */
+    private fun updateBar() {
+        val r = Updates.toMention(this) ?: return
+        rows.addView(hbox().apply {
+            background = rounded(Pal.card, dp(12), dp(1.5f), Pal.link)
+            pad(16, 4, 4, 4)
+            minimumHeight = dp(54)
+            addView(label("Version ${r.version} is out", 16f, font = Font.BOLD), lp(0, WRAP, 1f))
+            fun word(s: String, color: Int, go: () -> Unit) = addView(label(s, 16f, color, Font.BOLD).apply { gravity = Gravity.CENTER; pad(12, 0, 12, 0); minHeight = dp(48); press(dp(8)) { go() } })
+            word("Later", Pal.sub) { Updates.later(this@MainActivity, r); draw() }
+            word("Update", Pal.link) { Updates.show(this@MainActivity, r) }
+        }, lp(MATCH, WRAP).apply { bottomMargin = dp(12) })
+    }
+
     /** Who's shopping, or the button to say you are. */
     private fun shopBar(state: State, l: ShopList) {
         val s = l.shopping
@@ -497,6 +512,7 @@ class MainActivity : Activity() {
         bar.addView(iconButton(Icon.Kind.GEAR, "Settings", Color.WHITE) { startActivity(Intent(this, SettingsActivity::class.java)) })
 
         if (state == null) return empty("One moment", "Getting your lists.")
+        updateBar()
         if (l == null) {
             empty("Start a list", "Make your own, or join someone else's with their code.")
             rows.addView(hbox().apply {
