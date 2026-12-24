@@ -262,6 +262,15 @@
    [
     "1,5 kg flour"
    ]
+  ],
+  [
+   "2 pints of milk,eggs,6 bananas,bread",
+   [
+    "2 pints of milk",
+    "eggs",
+    "6 bananas",
+    "bread"
+   ]
   ]
  ],
  "same": [

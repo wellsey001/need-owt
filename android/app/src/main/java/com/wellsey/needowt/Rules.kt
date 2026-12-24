@@ -46,10 +46,10 @@ object Rules {
         return tidy(s) to ""
     }
 
-    private val COMMAS = Regex("\\n|,(?!\\d)")
+    private val COMMAS = Regex("\\n|(?<!\\d),|,(?!\\d)")
     private val BULLET = Regex("^\\s*[-•*]\\s*")
 
-    /** Several things typed or pasted at once, split by commas or lines. */
+    /** Several things typed or pasted at once, split by commas or lines. A comma inside a number (1,5 kg) stays. */
     fun split(text: String) = text.split(COMMAS).map { it.replace(BULLET, "").trim() }.filter { it.isNotEmpty() }
 }
 

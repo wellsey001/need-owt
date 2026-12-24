@@ -37,8 +37,8 @@ export function parse(text) {
   return { name: tidy(s), qty: '' };
 }
 
-/** Several things typed or pasted at once, split by commas or lines. */
-export const split = (text) => text.split(/\n|,(?!\d)/).map((s) => s.replace(/^\s*[-•*]\s*/, '').trim()).filter(Boolean);
+/** Several things typed or pasted at once, split by commas or lines. A comma inside a number (1,5 kg) stays. */
+export const split = (text) => text.replace(/(\d),(?=\d)/g, '$1\u0001').split(/[\n,]/).map((s) => s.replace(/\u0001/g, ',').replace(/^\s*[-•*]\s*/, '').trim()).filter(Boolean);
 
 export class Aisles {
   constructor(data) {

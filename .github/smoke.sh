@@ -41,11 +41,11 @@ shot 01-join 5
 [ -n "$(adb shell pidof $PKG)" ] || { echo "It didn't open"; end; }
 adb shell "am start -a android.intent.action.VIEW -d 'needowt://join?server=http%3A%2F%2F10.0.2.2%3A42070&code=$CODE'"; shot 02-invite 3
 tap "So people know who added what"; adb shell input text Ann; tap Join; shot 03-empty 4
-tap "Need owt."; adb shell input text "2%spints%sof%smilk,eggs,6%sbananas,tinned%stomatoes,bog%sroll"; shot 04-typing 1; adb shell input keyevent KEYCODE_ENTER; shot 05-added 2
+tap "Need owt."; adb shell input text "2%spints%sof%smilk,"; sleep 4; adb shell input text "eggs,6%sbananas"; shot 04-typing 4; adb shell input keyevent KEYCODE_ENTER; shot 05-added 2
+adb shell input text "tinned%stomatoes"; sleep 4; adb shell input keyevent KEYCODE_ENTER; sleep 2; adb shell input keyevent KEYCODE_BACK; sleep 1
 bob_adds "Dog food" pets; see "Dog food, added by Bob"
 tap "Eggs"; shot 06-ticked 2
-tap "Clear"; shot 06b-cleared 1; tap "Undo"; see "Eggs"
-adb shell input keyevent KEYCODE_BACK; sleep 1; icon; sleep 3
+adb shell input swipe 540 1700 540 700; sleep 1; tap "Clear"; shot 06b-cleared 1; tap "Undo"; see "Eggs"
 tap "Edit Milk"; shot 07-edit 1; adb shell input keyevent KEYCODE_BACK; adb shell input keyevent KEYCODE_BACK; sleep 1; icon; sleep 3
 tap "Shared with 2 people"; tap "Invite someone"; shot 08-share 2; adb shell input keyevent KEYCODE_BACK
 tap "Big shop. Switch list"; shot 09-lists 1; adb shell input keyevent KEYCODE_BACK
