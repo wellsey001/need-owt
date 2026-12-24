@@ -2,6 +2,8 @@ package com.wellsey.needowt
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -84,6 +86,7 @@ object Store {
         ListWidget.refresh(app)
     }
 
+    val context get() = app
     val signedIn get() = prefs.token != null
     val current get() = state?.list(prefs.list)
 
@@ -225,15 +228,39 @@ object Live {
     private var thread: Thread? = null
     @Volatile private var line: java.net.HttpURLConnection? = null
 
+    /** Tells us when the phone gets a connection, or swaps wifi for mobile data. */
+    private var network: ConnectivityManager.NetworkCallback? = null
+
+    private fun watchNetwork(on: Boolean) {
+        val cm = Store.context.getSystemService(ConnectivityManager::class.java)
+        network?.let { cm.unregisterNetworkCallback(it) }
+        network = if (!on) null else object : ConnectivityManager.NetworkCallback() {
+            // Android reports the connection you already have straight away, which isn't news
+            private var first = cm.activeNetwork != null
+            override fun onAvailable(n: Network) { if (first) first = false else again() }
+        }.also { cm.registerDefaultNetworkCallback(it) }
+    }
+
+    /** Drops the old line and connects afresh now, rather than waiting for it to time out. */
+    private fun again() {
+        try { line?.disconnect() } catch (e: Exception) { }
+        synchronized(this) { thread?.interrupt() }
+        Store.sync()
+    }
+
     @Synchronized fun want(who: String, on: Boolean) {
         if (on) wanted += who else wanted -= who
         if (wanted.isEmpty()) {
             val t = thread ?: return
             thread = null
+            watchNetwork(false)
             t.interrupt()
             // Closing a connection can wait on the network, which the main thread mustn't
             line?.let { l -> Thread { try { l.disconnect() } catch (e: Exception) { } }.start() }
-        } else if (thread == null) thread = Thread(::run, "live").apply { isDaemon = true; start() }
+        } else if (thread == null) {
+            thread = Thread(::run, "live").apply { isDaemon = true; start() }
+            watchNetwork(true)
+        }
     }
 
     private fun mine() = synchronized(this) { thread === Thread.currentThread() }
@@ -251,8 +278,7 @@ object Live {
             } catch (e: Exception) {
                 if (mine()) { if (e is NetException && e.code == 401) Store.sync() else if (e !is java.net.SocketTimeoutException) Store.up(false) }
             }
-            try { Thread.sleep(wait) } catch (e: InterruptedException) { return }
-            wait = (wait * 2).coerceAtMost(60_000)
+            wait = try { Thread.sleep(wait); (wait * 2).coerceAtMost(60_000) } catch (e: InterruptedException) { 2_000L }
         }
     }
 }

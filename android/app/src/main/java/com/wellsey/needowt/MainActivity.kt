@@ -184,6 +184,8 @@ class MainActivity : Activity() {
         if (!Store.signedIn) { if (!isFinishing) join(); return }
         val state = Store.state
         val l = Store.current
+        // The fairy lights hang over the top of it at Christmas
+        offline.pad(12, if (Seasonal.christmas(this)) 18 else 5, 12, 5)
         offline.visibility = if (Store.online) View.GONE else View.VISIBLE
         window.statusBarColor = if (Store.online) Pal.red else Pal.INK
         foot.visibility = if (l == null) View.GONE else View.VISIBLE

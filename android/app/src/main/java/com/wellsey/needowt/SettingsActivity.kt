@@ -18,7 +18,8 @@ import org.json.JSONObject
 
 class SettingsActivity : Activity() {
     private lateinit var body: LinearLayout
-    private val watch: () -> Unit = { if (!Store.signedIn) finish() }
+    private var online = true
+    private val watch: () -> Unit = { if (!Store.signedIn) finish() else if (online != Store.online) draw() }
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
@@ -36,7 +37,7 @@ class SettingsActivity : Activity() {
         })
     }
 
-    override fun onResume() { super.onResume(); Store.watch(watch); watch(); draw() }
+    override fun onResume() { super.onResume(); Store.watch(watch); watch(); draw(); Store.sync() }
     override fun onPause() { Store.unwatch(watch); super.onPause() }
 
     private fun section(name: String, vararg rows: View?) {
@@ -49,6 +50,7 @@ class SettingsActivity : Activity() {
     private fun draw() {
         val p = Store.prefs
         val me = Store.state?.me ?: return
+        online = Store.online
         body.removeAllViews()
         section("You",
             settingRow("Your name", me.name) { rename(me.name) },

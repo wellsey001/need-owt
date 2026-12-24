@@ -86,6 +86,12 @@ class JoinActivity : Activity() {
         if (link == null) Opening.play(this, saved)
     }
 
+    /** Joined some other way since, such as from an invite link: nothing left to do here. */
+    override fun onResume() {
+        super.onResume()
+        if (Store.signedIn && intent.data == null && !isFinishing) start(null)
+    }
+
     private fun start(list: String?) {
         startActivity(MainActivity.show(this, list))
         finish()

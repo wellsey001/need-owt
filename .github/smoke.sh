@@ -33,20 +33,21 @@ shot 01-join 5
 [ -n "$(adb shell pidof $PKG)" ] || { echo "It didn't open"; end; }
 adb shell "am start -a android.intent.action.VIEW -d 'needowt://join?server=http%3A%2F%2F10.0.2.2%3A42070&code=$CODE'"; shot 02-invite 3
 tap "So people know who added what"; adb shell input text Ann; tap Join; shot 03-empty 4
-tap "Need owt?"; adb shell input text "2%spints%sof%smilk,eggs,6%sbananas,tinned%stomatoes,bog%sroll"; shot 04-typing 1; adb shell input keyevent KEYCODE_ENTER; shot 05-added 2
+tap "Need owt."; adb shell input text "2%spints%sof%smilk,eggs,6%sbananas,tinned%stomatoes,bog%sroll"; shot 04-typing 1; adb shell input keyevent KEYCODE_ENTER; shot 05-added 2
 bob_adds "Dog food" pets; see "Dog food, added by Bob"
 tap "Eggs"; shot 06-ticked 2
+tap "Clear"; shot 06b-cleared 1; tap "Undo"; see "Eggs"
 adb shell input keyevent KEYCODE_BACK; sleep 1; icon; sleep 3
 tap "Edit Milk"; shot 07-edit 1; adb shell input keyevent KEYCODE_BACK; adb shell input keyevent KEYCODE_BACK; sleep 1; icon; sleep 3
 tap "Shared with 2 people"; tap "Invite someone"; shot 08-share 2; adb shell input keyevent KEYCODE_BACK
 tap "Big shop. Switch list"; shot 09-lists 1; adb shell input keyevent KEYCODE_BACK
 # No signal: changes wait, then go
 adb shell svc wifi disable; adb shell svc data disable; sleep 3
-tap "6 bananas"; tap "Bananas, 6"; shot 10-offline 2
-adb shell svc wifi enable; adb shell svc data enable; sleep 12
+tap "Bananas, 6"; shot 10-offline 2
+adb shell svc wifi enable; adb shell svc data enable; sleep 6; shot 10b-back-online 1
 curl -s -H "Authorization: Bearer $BOB" $S/api/state | python3 -c 'import json,sys;print("server has:",[(i["name"],i["done"]) for i in json.load(sys.stdin)["lists"][0]["items"]])'
 tap Settings; shot 11-settings 1; tap "Instant alerts"; adb shell input swipe 540 1600 540 500; shot 12-settings 1
-tap "Add the widget"; sleep 2; tap "Add to home screen"; tap "Add automatically"; adb shell input keyevent KEYCODE_HOME; sleep 2
+tap "Add the widget"; sleep 2; tap "Add to home screen"; adb shell input keyevent KEYCODE_HOME; sleep 2
 bob_adds "Ham" meat; bob_adds "Crumpets" bakery; sleep 5
 shot 13-widget 1; tap "Ham"; shot 14-widget-ticked 3
 adb shell cmd statusbar expand-notifications; shot 15-alert 2
