@@ -45,7 +45,7 @@ tap "Need owt."; adb shell input text "2%spints%sof%smilk,"; sleep 4; adb shell 
 adb shell input text "tinned%stomatoes"; sleep 4; adb shell input keyevent KEYCODE_ENTER; sleep 2; adb shell input keyevent KEYCODE_BACK; sleep 1
 bob_adds "Dog food" pets; see "Dog food, added by Bob"
 tap "Eggs"; shot 06-ticked 2
-adb shell input swipe 540 1700 540 700; sleep 1; tap "Clear"; shot 06b-cleared 1; tap "Undo"; see "Eggs"
+adb shell input swipe 540 1700 540 700; sleep 1; tap "Clear"; sleep 1; tap "Undo"; shot 06b-undone 1; see "Eggs"
 tap "Edit Milk"; shot 07-edit 1; adb shell input keyevent KEYCODE_BACK; adb shell input keyevent KEYCODE_BACK; sleep 1; icon; sleep 3
 tap "Shared with 2 people"; tap "Invite someone"; shot 08-share 2; adb shell input keyevent KEYCODE_BACK
 tap "Big shop. Switch list"; shot 09-lists 1; adb shell input keyevent KEYCODE_BACK

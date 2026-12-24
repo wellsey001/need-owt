@@ -155,7 +155,7 @@ class MainActivity : Activity() {
         })
         snack.visibility = View.VISIBLE
         snack.removeCallbacks(hush)
-        snack.postDelayed(hush, if (undo != null) 6000 else 3000)
+        snack.postDelayed(hush, if (undo != null) 10_000 else 3000)
     }
 
     // ---------- adding ----------

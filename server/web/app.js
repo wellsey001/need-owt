@@ -58,7 +58,7 @@ function toast(msg, action, fn) {
   t.replaceChildren(h('span', null, msg), ...(action ? [h('button', { onclick: () => { t.className = ''; fn(); } }, action)] : []));
   t.className = 'on';
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.className = ''; }, action ? 6000 : 3000);
+  toastTimer = setTimeout(() => { t.className = ''; }, action ? 10000 : 3000);
 }
 
 // ---------- talking to the server ----------

@@ -82,6 +82,7 @@ class RulesTest {
         assertEquals(3, a.ops.size)
         s = s.with(a.ops.map { it.put("at", 5) })
         assertEquals(listOf("veg", "dairy", "snacks"), s.lists[0].byAisle(aisles).map { it.first.id })
+        assertEquals(listOf("snacks", "veg", "dairy"), s.lists[0].byAisle(aisles, listOf("snacks", "pets")).map { it.first.id })
         assertEquals("Milk is already on the list.", add(s, "MILK").say)
         assertEquals("Milk changed to 4 pints.", add(s, "4 pints of milk").say)
         val milk = s.lists[0].open.first { it.name == "Milk" }
