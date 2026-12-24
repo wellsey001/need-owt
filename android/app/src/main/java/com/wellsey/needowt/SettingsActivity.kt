@@ -63,7 +63,10 @@ class SettingsActivity : Activity() {
                 startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
             },
             switchRow("When someone adds something", if (p.instant) null else "Checked about every 15 minutes", p.alerts) { p.alerts = it; Listener.sync(this); draw(); if (it) askToNotify() },
-            if (!p.alerts) null else switchRow("Instant alerts", "Arrive within seconds. Android shows a small permanent notification and it uses a little more battery.", p.instant) { p.instant = it; Listener.sync(this); draw() },
+            if (!p.alerts) null else switchRow("Instant alerts", "Arrive within seconds. Uses a little more battery.", p.instant) { p.instant = it; Listener.sync(this); draw() },
+            if (!p.alerts || !p.instant || !Alerts.runningShown(this)) null else settingRow("Hide the \"instant alerts\" notification", "Android insists on it while instant alerts run, but you can switch it off: tap, then turn this one notification off. Alerts still arrive.", Pal.link) {
+                startActivity(Alerts.hideRunningIntent(this))
+            },
             if (!p.alerts) null else settingRow("Alerts arriving late?", "Some phones pause apps to save battery. Tap for this app's settings, then allow background activity and auto launch.") { appInfo() })
 
         val widgets = getSystemService(AppWidgetManager::class.java)

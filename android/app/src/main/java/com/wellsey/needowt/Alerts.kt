@@ -66,10 +66,25 @@ object Alerts {
 
     fun clear(ctx: Context, list: String) = ctx.getSystemService(NotificationManager::class.java).cancel(list.hashCode())
 
+    /** Whether the "instant alerts running" notification is still showing (its channel isn't turned off). */
+    fun runningShown(ctx: Context): Boolean {
+        channels(ctx)
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        return nm.areNotificationsEnabled() && nm.getNotificationChannel(QUIET)?.importance != NotificationManager.IMPORTANCE_NONE
+    }
+
+    /** Android's page for just this notification, where it can be switched off. Instant alerts keep working. */
+    fun hideRunningIntent(ctx: Context): Intent = Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName)
+        .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, QUIET)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
     fun running(ctx: Context): Notification {
         channels(ctx)
+        val hide = PendingIntent.getActivity(ctx, 77, hideRunningIntent(ctx), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(ctx, QUIET).setSmallIcon(R.drawable.ic_notify).setColor(0xFFD92B2B.toInt())
-            .setContentTitle("Listening for changes").setContentIntent(open(ctx, null)).setOngoing(true).build()
+            .setContentTitle("Instant alerts are on").setContentText("Tap to hide this notification. Alerts keep working.")
+            .setContentIntent(hide).setOngoing(true).build()
     }
 }
 
