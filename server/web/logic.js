@@ -40,6 +40,118 @@ export function parse(text) {
 /** Several things typed or pasted at once, split by commas or lines. A comma inside a number (1,5 kg) stays. */
 export const split = (text) => text.replace(/(\d),(?=\d)/g, '$1\u0001').split(/[\n,]/).map((s) => s.replace(/\u0001/g, ',').replace(/^\s*[-•*]\s*/, '').trim()).filter(Boolean);
 
+const FRACTION = '\\d+(?:[.,/]\\d+)?(?:\\s*[½¼¾⅓⅔⅛]|\\s\\d/\\d)?|[½¼¾⅓⅔⅛]|half an?|half|an?(?=\\s)|one|two|three|four|five|six|seven|eight|nine|ten|twelve|a dozen|dozen';
+const NUMBERS = { one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10', twelve: '12' };
+const CUTS = '(?:finely|roughly|thinly|freshly|coarsely)?\\s*(?:chopped|sliced|diced|crushed|peeled|grated|minced|melted|beaten|softened|halved|quartered|deseeded|trimmed|drained|rinsed|ground)';
+
+/** Reads recipes, messages and speech. [words] is shared/words.json. */
+export class Reader {
+  constructor(data, aisles) {
+    this.aisles = aisles;
+    this.basics = new Set(data.basics.map(keyOf));
+    this.together = data.together.map((t) => words(t).filter((x) => x !== 'and'));
+    this.heads = new Set(data.heads.map((h) => words(h)[0]));
+    const all = `${data.units}|${data.small}`;
+    this.small = new RegExp(`^(?:${data.small})$`, 'i');
+    this.amount = new RegExp(`^(?:about |approx\\.? |around )?((?:${FRACTION})(?:\\s*(?:-|–|to)\\s*(?:${FRACTION}))?)(\\s*x\\s*\\d+(?:[.,]\\d+)?)?(?:\\s*(${all})\\b\\.?)?(?:\\s+(${data.units})\\b)?\\s+(?:of\\s+)?(?:(?:heaped|level|large|medium|small|big|generous|good|ripe)(?:[- ]sized)?\\s+)*(\\S.*)$`, 'i');
+    this.loose = new RegExp(`^(?:(?:a|an|some|the)\\s+)?(?:(?:good|large|small|generous|big)\\s+)?(?:(${data.small})\\s+(?:of\\s+)?)(\\S.*)$`, 'i');
+  }
+
+  /** "2 x 400g tins chopped tomatoes, drained" is Chopped tomatoes, 2 x 400g tins. Spoonfuls are left out: you buy a jar. */
+  thing(line) {
+    let s = line.replace(/\s+/g, ' ').replace(/^\s*[-•*▢☐✓]\s*/, '').replace(/\s*\([^)]*\)/g, '').replace(/(\d),(?=\d)/g, '$1.').split(/[,;]| [–—-] /)[0].trim();
+    let qty = '';
+    let m = this.amount.exec(s);
+    if (m) {
+      const n = m[1].toLowerCase().replace(/^half an?$/, 'half').replace(/^a dozen$/, 'dozen');
+      const num = NUMBERS[n] || (/^an?$/.test(n) ? '1' : n);
+      const unit = m[3] || '';
+      if (!this.small.test(unit)) {
+        const gap = unit && !/^(?:kg|g|ml|cl|l)$/i.test(unit) ? ' ' : '';
+        qty = `${num}${m[2] || ''}${unit ? gap + unit : ''}${m[4] ? ` ${m[4]}` : ''}`.replace(/\s*x\s*/, ' x ');
+        if (qty === '1' && /^an?$/.test(n)) qty = '';
+      }
+      s = m[5];
+    } else if ((m = this.loose.exec(s))) s = m[2];
+    s = s.replace(new RegExp(`^${CUTS.replace('chopped|', '')}\\s+`, 'i'), '').replace(/^(?:finely|roughly) chopped\s+/i, '').replace(/^(?:some|the|more|fresh)\s+/i, '')
+      .replace(/\s+(?:to taste|to serve|to garnish|to decorate|for (?:serving|frying|dusting|greasing|brushing|garnish)|plus .*|if (?:you|needed|liked).*|optional|or .*)$/i, '').replace(new RegExp(`\\s+${CUTS}$`, 'i'), '').replace(/[.!?:]+$/, '');
+    return { name: tidy(s).slice(0, 120), qty: qty.trim().slice(0, 40) };
+  }
+
+  /** A line of a saved meal, as it's shown for editing ("Mince, 500g") and read back. */
+  mealLine(text) {
+    const m = /^(.*\S),\s*((?:\d|[½¼¾⅓⅔⅛]|half|dozen).*)$/i.exec(text.trim());
+    return m ? { name: tidy(m[1]), qty: m[2] } : this.thing(text);
+  }
+
+  /** Ingredients from a recipe. Water and salt start unticked, because you'll have them. */
+  recipe(lines) {
+    return this.tidyUp(lines.map((l) => this.thing(l))).map((t) => ({ ...t, on: !this.basics.has(keyOf(t.name)) }));
+  }
+
+  /** Splits at "and", except in things like salt and vinegar crisps. */
+  ands(s) {
+    const t = s.trim().split(/\s+/);
+    const w = t.map((x) => words(x).join(' '));
+    const out = [[]];
+    t.forEach((x, i) => {
+      const joins = /^(?:and|&|then|also|plus)$/i.test(x);
+      const kept = joins && i && this.together.some(([a, ...b]) => w[i - 1] === a && b.every((y, n) => w[i + 1 + n] === y));
+      if (joins && !kept) out.push([]); else out[out.length - 1].push(x);
+    });
+    return out.map((x) => x.join(' ')).filter(Boolean);
+  }
+
+  /** What a message or a pasted note is asking for. Things it recognises start ticked. */
+  message(text) {
+    const lines = split(text.replace(/https?:\/\/\S+/g, ' ')).filter((l) => l.length <= 140);
+    const out = lines.flatMap((l) => this.ands(l)).map((l) => l
+      .replace(/^(?:(?:hi|hiya|hey|hello|please|pls|also|oh|and|love|mum|dad)[ ,!]+)*/i, '')
+      .replace(/^(?:(?:can|could|will|would) (?:you|u|ya)|(?:do you|don't forget|remember)(?: to)?|we(?:'re| are)? (?:out of|need|low on)|we've run out of|run out of|i(?:'ll)? need|need|get|grab|buy|pick up|bring)\s+/i, '')
+      .replace(/^(?:please |pls )?(?:get|grab|buy|pick up|bring|need)(?: me| us)?\s+/i, '')
+      .replace(/\s+(?:please|pls|thanks|thank you|ta|cheers|from the shops?|x+)[\s.!?x]*$/i, ''));
+    return this.tidyUp(out.map((l) => this.thing(l))).map((t) => ({ ...t, on: this.aisles.guess(t.name) !== 'other' && t.name.split(' ').length <= 5 }));
+  }
+
+  tidyUp(things) {
+    const seen = new Set();
+    return things.filter((t) => { const k = keyOf(t.name); if (!/[a-z]/i.test(t.name) || t.name.length < 2 || seen.has(k)) return false; seen.add(k); return true; }).slice(0, 80);
+  }
+
+  /** Speech comes without commas: "milk eggs and two loaves" becomes "milk, eggs, 2 loaves". */
+  spoken(text) {
+    const out = [];
+    for (const chunk of text.split(',').flatMap((c) => this.ands(c))) {
+      const raw = chunk.split(/\s+/).map((w) => NUMBERS[w.toLowerCase()] || w);
+      const w = raw.map((x) => words(x).join(' '));
+      let now = [];
+      let has = false;
+      for (let i = 0; i < raw.length;) {
+        let n = Math.min(raw.length - i, this.aisles.longest);
+        while (n > 0 && !this.aisles.map.has(w.slice(i, i + n).join(' '))) n--;
+        const number = /^\d/.test(raw[i]);
+        const joined = /^(?:and|&)$/i.test(raw[i]) || /^(?:and|&)$/i.test(raw[i - 1] || '');
+        if (has && !joined && (number || (n && !(n === 1 && this.heads.has(w[i]))))) { out.push(now.join(' ')); now = []; has = false; }
+        now.push(...raw.slice(i, i + Math.max(1, n)));
+        if (n) has = true;
+        i += Math.max(1, n);
+      }
+      if (now.length) out.push(now.join(' '));
+    }
+    return out.join(', ');
+  }
+}
+
+/** Aisles in the order they come in a shop. Any it doesn't mention keep their usual place at the end. */
+export function inOrder(all, order) {
+  if (!order?.length) return all;
+  const first = order.map((id) => all.find((a) => a.id === id)).filter(Boolean);
+  return [...first, ...all.filter((a) => !order.includes(a.id))];
+}
+
+/** Who's at the shop now. It lapses after two hours, in case they forget to say they've finished. */
+export const atShop = (list, now = Date.now()) => (list.shopping && now - list.shopping.at < 2 * 3_600_000 ? list.shopping : null);
+
 export class Aisles {
   constructor(data) {
     this.all = data;
@@ -81,10 +193,10 @@ export function apply(state, ops) {
     if (!l) continue;
     const it = l.items.find((i) => i.id === op.id);
     if (op.t === 'add') {
-      if (!it) l.items.push({ id: op.id, name: op.name, qty: op.qty || '', note: op.note || '', aisle: op.aisle || 'other', done: false, gone: false, by: state.me.id, at: op.at });
+      if (!it) l.items.push({ id: op.id, name: op.name, qty: op.qty || '', note: op.note || '', aisle: op.aisle || 'other', done: false, gone: false, out: false, by: state.me.id, at: op.at });
     } else if (it) {
-      for (const k of ['name', 'qty', 'note', 'aisle', 'done', 'gone']) if (k in op) it[k] = op[k];
-      if ('done' in op) { it.doneBy = op.done ? state.me.id : null; it.doneAt = op.at; }
+      for (const k of ['name', 'qty', 'note', 'aisle', 'done', 'gone', 'out']) if (k in op) it[k] = op[k];
+      if ('done' in op) { it.doneBy = op.done ? state.me.id : null; it.doneAt = op.at; it.out = false; }
       if (op.again) { it.by = state.me.id; it.at = op.at; }
     }
   }
@@ -92,13 +204,14 @@ export function apply(state, ops) {
 }
 
 /** What's still to get, grouped by aisle in shop order, and what's in the trolley (newest first). */
-export function arrange(list, aisles, sorted) {
+export function arrange(list, aisles, sorted, order) {
   const here = list.items.filter((i) => !i.gone);
-  const open = here.filter((i) => !i.done).sort((a, b) => a.at - b.at);
+  const open = here.filter((i) => !i.done && !i.out).sort((a, b) => a.at - b.at);
+  const out = here.filter((i) => !i.done && i.out).sort((a, b) => a.at - b.at);
   const done = here.filter((i) => i.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
   const groups = !sorted ? (open.length ? [{ id: '', name: '', items: open }] : [])
-    : aisles.all.map((a) => ({ id: a.id, name: a.name, items: open.filter((i) => (aisles.has(i.aisle) ? i.aisle : 'other') === a.id) })).filter((g) => g.items.length);
-  return { groups, open, done };
+    : inOrder(aisles.all, order).map((a) => ({ id: a.id, name: a.name, items: open.filter((i) => (aisles.has(i.aisle) ? i.aisle : 'other') === a.id) })).filter((g) => g.items.length);
+  return { groups, open, done, out };
 }
 
 /** Things to offer: matches for what's being typed, or the regulars when nothing is. */

@@ -24,6 +24,9 @@ class Prefs(ctx: Context) {
     var awake: Boolean get() = p.getBoolean("awake", false); set(v) = p.edit().putBoolean("awake", v).apply()
     var alerts: Boolean get() = p.getBoolean("alerts", true); set(v) = p.edit().putBoolean("alerts", v).apply()
     var instant: Boolean get() = p.getBoolean("instant", false); set(v) = p.edit().putBoolean("instant", v).apply()
+    /** The shop whose aisle order [list] is in. */
+    fun shop(list: String): String? = p.getString("shop:$list", null)
+    fun setShop(list: String, shop: String?) = p.edit().putString("shop:$list", shop).apply()
     var asked: Boolean get() = p.getBoolean("asked", false); set(v) = p.edit().putBoolean("asked", v).apply()
 }
 
@@ -36,6 +39,8 @@ object Store {
     lateinit var prefs: Prefs
         private set
     lateinit var aisles: Aisles
+        private set
+    lateinit var reader: Reader
         private set
 
     private var base: State? = null
@@ -69,9 +74,12 @@ object Store {
         if (::app.isInitialized) return
         app = ctx.applicationContext
         prefs = Prefs(app)
-        aisles = Aisles(JSONArray(app.assets.open("aisles.json").bufferedReader().use { it.readText() }).objects().map { a ->
+        fun asset(n: String) = app.assets.open(n).bufferedReader().use { it.readText() }
+        aisles = Aisles(JSONArray(asset("aisles.json")).objects().map { a ->
             Aisle(a.getString("id"), a.getString("name"), a.getJSONArray("words").let { w -> (0 until w.length()).map(w::getString) })
         })
+        val w = JSONObject(asset("words.json"))
+        reader = Reader(w.getString("units"), w.getString("small"), w.getJSONArray("basics").strings(), w.getJSONArray("together").strings(), w.getJSONArray("heads").strings(), aisles)
         if (prefs.token == null) return
         base = try { read("state.json")?.let { State.from(JSONObject(it)) } } catch (e: Exception) { null }
         waiting = try { read("waiting.json")?.let { JSONArray(it).objects() } } catch (e: Exception) { null } ?: emptyList()
@@ -89,8 +97,12 @@ object Store {
     val context get() = app
     val signedIn get() = prefs.token != null
     val current get() = state?.list(prefs.list)
+    fun shop(l: ShopList) = prefs.shop(l.id)?.let { id -> l.shops.firstOrNull { it.id == id } }
+    fun byAisle(l: ShopList) = l.byAisle(aisles, shop(l)?.aisles.orEmpty())
 
     fun newId(): String = ByteArray(12).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+
+    fun add(things: List<Thing>, list: ShopList) = Adding(list, things, aisles, ::newId).also { change(it.ops) }
 
     /** Makes changes here now, and tells the server when it can. */
     fun change(ops: List<JSONObject>, then: () -> Unit = {}) {
@@ -145,15 +157,22 @@ object Store {
 
     private fun take(o: JSONObject, mine: Int) {
         val now = State.from(o)
+        var trip = false
+        var shops = emptyList<ShopList>()
         val news = synchronized(this) {
             if (mine != turn) return
             val old = base
             base = now
             state = now.with(waiting)
             write("state.json", o.toString())
+            trip = (old?.myTrip == null) != (now.myTrip == null)
+            if (old != null) shops = now.shopNews(old)
             if (old != null && old.rev != now.rev) now.newSince(old) else emptyList()
         }
         changed()
+        // While you're shopping, it stays connected so new things reach you at once
+        if (trip) Listener.sync(app)
+        if (prefs.alerts && !showing) shops.forEach { Alerts.atShop(app, it) }
         if (news.isNotEmpty() && prefs.alerts && !showing) Alerts.show(app, now, news)
     }
 
@@ -181,7 +200,8 @@ object Store {
             s?.let { take(it, mine) }
             main.post { done(o, null) }
         } catch (e: Exception) {
-            main.post { done(null, (e as? NetException)?.message ?: "Something went wrong.") }
+            val old = e is NetException && e.code == 404 && e.message == "Not found."
+            main.post { done(null, if (old) "Your server needs updating before this works. On Unraid, update the need-owt container." else (e as? NetException)?.message ?: "Something went wrong.") }
         }
     }
 

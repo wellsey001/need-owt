@@ -46,7 +46,7 @@ private class OpeningView(ctx: Context, private val over: (View) -> Unit) : View
     private var finished = false
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 7.4f; strokeCap = Paint.Cap.ROUND; color = Pal.INK }
-    private val name = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = ctx.face(Font.SIGN); textAlign = Paint.Align.CENTER; color = Color.WHITE; textSize = 21f }
+    private val name = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = ctx.face(Font.BRAND); textAlign = Paint.Align.CENTER; color = Color.WHITE; textSize = 20f; textSize *= 82f / measureText("Need Owt?") }
 
     // The icon's own shapes, on its 108-unit grid
     private val burst = Path().apply {

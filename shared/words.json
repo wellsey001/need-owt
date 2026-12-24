@@ -1,0 +1,7 @@
+{
+"units": "kg|g|ml|cl|l|lbs?|oz|litres?|liters?|pints?|packs?|packets?|pkts?|tins?|cans?|cartons?|bottles?|bags?|sachets?|boxes|box|jars?|loaves|loaf|bunch|bunches|tubs?|punnets?|rolls?|sticks?|slices?|heads?|cups?|handfuls?",
+"small": "tbsps?|tablespoons?|tsps?|teaspoons?|pinch|pinches|dash|drizzle|splash|knob|sprigs?|grind|twist",
+"basics": ["water", "boiling water", "cold water", "warm water", "salt", "sea salt", "pepper", "black pepper", "salt and pepper", "ice"],
+"together": ["salt and vinegar", "cheese and onion", "salt and pepper", "cold and flu", "cow and gate", "fish and chips", "mac and cheese", "bread and butter pudding", "sage and onion", "sweet and sour", "ham and cheese", "half and half", "head and shoulders", "marks and spencer", "ben and jerrys", "bangers and mash", "steak and kidney", "steak and ale", "chicken and mushroom", "garlic and herb", "leek and potato"],
+"heads": ["soup", "sauce", "pie", "juice", "crisp", "sandwich", "curry", "burger", "oil", "paste", "powder", "food", "seed", "stock", "pudding", "nugget", "slice", "spread", "salad", "filling", "mix", "dressing", "bar", "breast", "thigh", "leg", "wing", "fillet", "stick", "pasty", "roll", "bap", "relish", "tea", "bag", "wipe", "cleaner", "spray"]
+}

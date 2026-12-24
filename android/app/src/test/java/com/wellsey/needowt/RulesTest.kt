@@ -28,6 +28,48 @@ class RulesTest {
 
     @Test fun sameThing() = rows("same").forEach { assertEquals(it.getString(0), it.getBoolean(2), Rules.key(it.getString(0)) == Rules.key(it.getString(1))) }
 
+    private val w = JSONObject(shared("words.json"))
+    private val reader = Reader(w.getString("units"), w.getString("small"), w.getJSONArray("basics").strings(), w.getJSONArray("together").strings(), w.getJSONArray("heads").strings(), aisles)
+
+    @Test fun readsIngredients() = rows("thing").forEach { assertEquals(it.getString(0), it.getString(1) to it.getString(2), reader.thing(it.getString(0)).let { t -> t.name to t.qty }) }
+    @Test fun readsMeals() = rows("meal").forEach { assertEquals(it.getString(0), it.getString(1) to it.getString(2), reader.mealLine(it.getString(0)).let { t -> t.name to t.qty }) }
+    @Test fun readsMessages() = rows("message").forEach { assertEquals(it.getString(0), it.getJSONArray(1).strings(), reader.message(it.getString(0)).filter { t -> t.on }.map { t -> t.name }) }
+    @Test fun readsSpeech() = rows("spoken").forEach { assertEquals(it.getString(0), it.getString(1), reader.spoken(it.getString(0))) }
+
+    /** What the camera sees with the phone upright: the picture comes in lying on its side. */
+    private fun sideways(m: com.google.zxing.common.BitMatrix): ByteArray {
+        val wide = 1280; val high = 720; val stride = 1312
+        val y = ByteArray(stride * high) { 200.toByte() }
+        val left = (high - m.width) / 2; val top = (wide - m.height) / 2
+        for (py in 0 until m.height) for (px in 0 until m.width) if (m.get(px, py)) y[(high - 1 - (left + px)) * stride + top + py] = 20
+        return y
+    }
+
+    @Test fun scans() {
+        val bars = com.google.zxing.oned.EAN13Writer().encode("5000112637922", com.google.zxing.BarcodeFormat.EAN_13, 500, 200)
+        assertEquals("5000112637922", Eye(false).read(sideways(bars), 1312, 1280, 720))
+        val square = com.google.zxing.qrcode.QRCodeWriter().encode("https://shop.example.com/join#ABCD-EFGH", com.google.zxing.BarcodeFormat.QR_CODE, 400, 400)
+        assertEquals("https://shop.example.com/join#ABCD-EFGH", Eye(true).read(sideways(square), 1312, 1280, 720))
+        assertEquals(null, Eye(false).read(ByteArray(1312 * 720), 1312, 1280, 720))
+    }
+
+    @Test fun cantGetItThenNeedItAgain() {
+        var s = state(Item("1", "Yeast", by = "b"))
+        s = s.with(listOf(JSONObject().put("t", "set").put("list", "l").put("id", "1").put("out", true)))
+        assertEquals(0 to 1, s.lists[0].open.size to s.lists[0].missing.size)
+        s = s.with(add(s, "yeast").ops)
+        assertEquals(1 to 0, s.lists[0].open.size to s.lists[0].missing.size)
+    }
+
+    @Test fun shopNewsOnce() {
+        val old = state()
+        val now = old.copy(lists = listOf(old.lists[0].copy(trip = Shopping("b", System.currentTimeMillis(), "Aldi"))))
+        assertEquals(1, now.shopNews(old).size)
+        assertEquals(0, now.shopNews(now).size)
+        assertEquals(0, now.copy(me = Person("b", "Bob", 1)).shopNews(old).size)
+        assertEquals(null, old.lists[0].copy(trip = Shopping("b", 5, "Aldi")).shopping)
+    }
+
     private fun state(vararg items: Item, rev: Long = 1) = Person("me", "Ann", 0).let { me ->
         State(me, rev, listOf(ShopList("l", "Big shop", "me", listOf(me, Person("b", "Bob", 1)), items.toList(), listOf(Past("Milk", "dairy", true), Past("Oat milk", "dairy", false)), mapOf("salsa" to "snacks"))))
     }

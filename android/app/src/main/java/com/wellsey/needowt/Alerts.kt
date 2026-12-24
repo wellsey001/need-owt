@@ -20,11 +20,13 @@ import android.os.IBinder
 /** Notifications for things other people add. */
 object Alerts {
     private const val ADDED = "added"
+    private const val SHOP = "shop"
     const val QUIET = "live"
     const val LIVE_ID = 1
 
     fun channels(ctx: Context) = ctx.getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(
         NotificationChannel(ADDED, "Things added", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "When someone adds to a list you share" },
+        NotificationChannel(SHOP, "Someone's at the shop", NotificationManager.IMPORTANCE_HIGH).apply { description = "Your last chance to add something" },
         NotificationChannel(QUIET, "Instant alerts running", NotificationManager.IMPORTANCE_MIN).apply { description = "Android shows this while the app listens for changes"; setShowBadge(false) },
     ))
 
@@ -54,6 +56,19 @@ object Alerts {
         }
     }
 
+    fun atShop(ctx: Context, l: ShopList) {
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        val s = l.shopping ?: return
+        if (!nm.areNotificationsEnabled()) return
+        channels(ctx)
+        val tap = PendingIntent.getActivity(ctx, ("add " + l.id).hashCode(), MainActivity.show(ctx, l.id, add = true), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        nm.notify(("shop " + l.id).hashCode(), Notification.Builder(ctx, SHOP).setSmallIcon(R.drawable.ic_notify).setColor(0xFFD92B2B.toInt())
+            .setContentTitle("${l.who(s.by)} is at ${s.shop.ifEmpty { "the shop" }}").setContentText("Need owt? Add it to ${l.name} now.")
+            .setContentIntent(tap).setAutoCancel(true)
+            // No use once they've left
+            .setTimeoutAfter((s.at + 2 * 3_600_000 - System.currentTimeMillis()).coerceAtLeast(60_000)).build())
+    }
+
     /** "Milk, eggs and 3 more" */
     fun names(l: List<String>): String = when {
         l.size == 1 -> l[0]
@@ -64,7 +79,7 @@ object Alerts {
     private fun open(ctx: Context, list: String?): PendingIntent = PendingIntent.getActivity(ctx, list.hashCode(),
         MainActivity.show(ctx, list), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
-    fun clear(ctx: Context, list: String) = ctx.getSystemService(NotificationManager::class.java).cancel(list.hashCode())
+    fun clear(ctx: Context, list: String) = ctx.getSystemService(NotificationManager::class.java).run { cancel(list.hashCode()); cancel("shop $list".hashCode()) }
 
     /** Whether the "instant alerts running" notification is still showing (its channel isn't turned off). */
     fun runningShown(ctx: Context): Boolean {
@@ -83,7 +98,7 @@ object Alerts {
         channels(ctx)
         val hide = PendingIntent.getActivity(ctx, 77, hideRunningIntent(ctx), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(ctx, QUIET).setSmallIcon(R.drawable.ic_notify).setColor(0xFFD92B2B.toInt())
-            .setContentTitle("Instant alerts are on").setContentText("Tap to hide this notification. Alerts keep working.")
+            .setContentTitle(if (Store.prefs.instant) "Instant alerts are on" else "Listening while you shop").setContentText("Tap to hide this notification. Alerts keep working.")
             .setContentIntent(hide).setOngoing(true).build()
     }
 }
@@ -113,7 +128,7 @@ class SyncJob : JobService() {
     override fun onStartJob(p: JobParameters): Boolean {
         Store.init(this)
         if (!Store.signedIn) return false
-        Store.sync { jobFinished(p, Store.unsent > 0) }
+        Store.sync { Listener.sync(this); jobFinished(p, Store.unsent > 0) }
         return true
     }
 
@@ -136,7 +151,7 @@ class Listener : Service() {
     override fun onDestroy() { Live.want("service", false); super.onDestroy() }
 
     companion object {
-        private fun on() = Store.signedIn && Store.prefs.alerts && Store.prefs.instant
+        private fun on() = Store.signedIn && (Store.prefs.alerts && Store.prefs.instant || Store.state?.myTrip != null)
 
         fun sync(ctx: Context) {
             val i = Intent(ctx, Listener::class.java)

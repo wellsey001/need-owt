@@ -7,12 +7,16 @@ import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.widget.EditText
 import android.widget.ImageView
 import android.widget.ScrollView
 import android.widget.Toast
 
 /** The first screen, and where invite links land. */
 class JoinActivity : Activity() {
+    private var where: EditText? = null
+    private var what: EditText? = null
+
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
         Store.init(this)
@@ -34,8 +38,11 @@ class JoinActivity : Activity() {
 
         val card = vbox().apply { background = rounded(Pal.bg, dp(18)); pad(18, 18, 18, 18) }
         fun name(s: String) = card.addView(label(s, 15f, Pal.sub, Font.BOLD).apply { pad(2, 12, 0, 5) })
+        if (code.isEmpty()) card.addView(choice(Icon.Kind.SCAN, "Scan their QR code", "It fills in the address and code") { startActivityForResult(ScanActivity.ask(this, square = true), 1) }.apply { background = rounded(Pal.card, dp(12)) }, lp(MATCH, WRAP))
         val where = field("shop.example.com", server, 200, 0).apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI }
         val what = field("ABCD-EFGH", code, 40, InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
+        this.where = where
+        this.what = what
         val who = field("So people know who added what", "", 30, InputType.TYPE_TEXT_FLAG_CAP_WORDS)
         val wrong = label("", 15f, Pal.link, Font.BOLD).apply { visibility = View.GONE; pad(2, 12, 0, 0); accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         fun fail(s: String) { wrong.text = s; wrong.visibility = View.VISIBLE }
@@ -79,7 +86,7 @@ class JoinActivity : Activity() {
                 gravity = Gravity.CENTER
                 pad(16, 24, 16, 24)
                 addView(ImageView(context).apply { setImageResource(R.drawable.ic_launcher_front); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }, lp(dp(180), dp(150)))
-                addView(label("Need Owt?", 48f, Color.WHITE, Font.SIGN).apply { pad(0, 0, 0, 16) }, lp(WRAP, WRAP))
+                addView(label("Need Owt?", 48f, Color.WHITE, Font.BRAND).apply { pad(0, 0, 0, 16) }, lp(WRAP, WRAP))
                 addView(card, lp(MATCH, WRAP))
             })
         })
@@ -90,6 +97,15 @@ class JoinActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (Store.signedIn && intent.data == null && !isFinishing) start(null)
+    }
+
+    override fun onActivityResult(ask: Int, result: Int, data: Intent?) {
+        super.onActivityResult(ask, result, data)
+        val link = data?.getStringExtra("code")?.takeIf { result == RESULT_OK && it.isNotEmpty() } ?: return
+        val server = Net.address(link.substringBefore("/join#"))
+        if (!link.contains("/join#") || server.isEmpty()) { Toast.makeText(this, "That isn't a Need Owt? invite.", Toast.LENGTH_LONG).show(); return }
+        where?.setText(server)
+        what?.setText(link.substringAfter("/join#").take(20))
     }
 
     private fun start(list: String?) {

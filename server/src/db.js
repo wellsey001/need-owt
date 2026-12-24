@@ -33,7 +33,24 @@ CREATE TABLE IF NOT EXISTS learned (
 CREATE TABLE IF NOT EXISTS codes (
   code TEXT PRIMARY KEY, kind TEXT NOT NULL, list TEXT REFERENCES lists(id) ON DELETE CASCADE,
   person TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS shops (
+  id TEXT PRIMARY KEY, list TEXT NOT NULL REFERENCES lists(id) ON DELETE CASCADE, name TEXT NOT NULL, aisles TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS meals (
+  id TEXT PRIMARY KEY, list TEXT NOT NULL REFERENCES lists(id) ON DELETE CASCADE, name TEXT NOT NULL, items TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS products (code TEXT PRIMARY KEY, name TEXT NOT NULL, taught INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS pushes (
+  endpoint TEXT PRIMARY KEY, token TEXT NOT NULL REFERENCES devices(token) ON DELETE CASCADE,
+  person TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, p256dh TEXT NOT NULL, auth TEXT NOT NULL);
 `);
+
+/** Adds what newer versions need to a database made by an older one. */
+function column(table, name, type) {
+  if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+}
+column('items', 'out', 'INTEGER NOT NULL DEFAULT 0');
+column('lists', 'shop_by', 'TEXT');
+column('lists', 'shop_at', 'INTEGER');
+column('lists', 'shop_name', 'TEXT');
 
 const ready = new Map();
 /** A prepared statement, kept for next time. */

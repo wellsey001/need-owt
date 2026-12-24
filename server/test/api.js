@@ -3,12 +3,28 @@ import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
+import http from 'node:http';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'needowt-'));
+// Stands in for a recipe site, the barcode database and a browser's push service
+const inbox = [];
+const site = http.createServer((req, res) => {
+  const u = req.url;
+  if (u === '/moved') { res.writeHead(302, { location: '/recipe' }); return res.end(); }
+  if (u === '/recipe') return res.end(`<html><title>x</title><script type="application/ld+json">{"@graph":[{"@type":"WebPage"},{"@type":["Recipe"],"name":"Spag &amp; bol","recipeIngredient":["500g beef mince","1 onion,\n chopped","&frac12; tsp salt"]}]}</script>`);
+  if (u === '/old') return res.end('<title>Pie | Site</title><li itemprop="ingredients">2 <b>eggs</b></li>');
+  if (u.startsWith('/api/v2/product/5000112637922')) return res.end('{"product":{"product_name":"Beans","brands":"Heinz,Kraft"}}');
+  if (u.startsWith('/push')) { const p = []; req.on('data', (d) => p.push(d)); return req.on('end', () => { inbox.push({ headers: req.headers, body: Buffer.concat(p) }); res.writeHead(u === '/push/dead' ? 410 : 201); res.end(); }); }
+  res.writeHead(404); res.end('no');
+});
+await new Promise((ok) => site.listen(0, '127.0.0.1', ok));
+const SITE = `http://127.0.0.1:${site.address().port}`;
+let allowPrivate = 'yes';
 const start = () => new Promise((ok) => {
-  const p = fork(new URL('../src/index.js', import.meta.url).pathname, { env: { ...process.env, PORT: '0', DATA_DIR: dir, SETUP_CODE: '' }, execArgv: ['--disable-warning=ExperimentalWarning'], silent: true });
+  const p = fork(new URL('../src/index.js', import.meta.url).pathname, { env: { ...process.env, PORT: '0', DATA_DIR: dir, SETUP_CODE: '', TEST_ALLOW_PRIVATE: allowPrivate, PRODUCTS_URL: SITE, ALERT_WAIT_MS: '150' }, execArgv: ['--disable-warning=ExperimentalWarning'], silent: true });
   p.stderr.pipe(process.stderr);
   p.once('message', (m) => ok({ p, ...m }));
 });
@@ -90,6 +106,81 @@ try {
   st = await op(B, { t: 'set', id: 'milk', list: L, aisle: 'drinks', learn: true, at: Date.now() });
   assert.deepEqual(st.lists[0].learned, { milk: 'drinks' });
 
+  // Couldn't get it: stays on, and comes back at the next shop
+  const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  await op(A, { t: 'add', id: 'yeast', list: L, name: 'Yeast', at: Date.now() });
+  await wait(5);
+  st = await op(A, { t: 'set', id: 'yeast', list: L, out: true, at: Date.now() });
+  assert.equal(items(st).find((i) => i.id === 'yeast').out, true);
+
+  // Bob gets a web alert, encrypted so only his browser can read it
+  const browser = crypto.createECDH('prime256v1'); browser.generateKeys();
+  const auth = crypto.randomBytes(16);
+  const sub = { endpoint: `${SITE}/push/1`, keys: { p256dh: browser.getPublicKey('base64url'), auth: auth.toString('base64url') } };
+  assert.equal((await call(B, 'POST', '/api/push', { endpoint: 'x', keys: {} })).status, 400);
+  assert.equal((await call(B, 'POST', '/api/push', sub)).on, true);
+  assert.equal((await call(B, 'GET', '/api/push')).on, true);
+  const open = (m) => {
+    const mac = (k, ...d) => { const h = crypto.createHmac('sha256', k); d.forEach((x) => h.update(x)); return h.digest(); };
+    const salt = m.body.subarray(0, 16); const theirs = m.body.subarray(21, 86); const c = m.body.subarray(86);
+    const prk = mac(salt, mac(mac(auth, browser.computeSecret(theirs)), 'WebPush: info\0', browser.getPublicKey(), theirs, Buffer.from([1])));
+    const d = crypto.createDecipheriv('aes-128-gcm', mac(prk, 'Content-Encoding: aes128gcm\0\x01').subarray(0, 16), mac(prk, 'Content-Encoding: nonce\0\x01').subarray(0, 12));
+    d.setAuthTag(c.subarray(-16));
+    return JSON.parse(Buffer.concat([d.update(c.subarray(0, -16)), d.final()]).subarray(0, -1));
+  };
+  await wait(300); inbox.length = 0;
+  await op(A, { t: 'add', id: 'jam', list: L, name: 'Jam', at: Date.now() });
+  await op(A, { t: 'add', id: 'tea', list: L, name: 'Tea', qty: '2', at: Date.now() });
+  await wait(500);
+  assert.equal(inbox.length, 1);
+  assert.deepEqual(open(inbox[0]), { title: 'Ann added to Big shop', body: 'Jam and Tea (2)', list: L });
+  // The signature checks out against the key browsers are given
+  const [, jwt, k] = /^vapid t=(.+), k=(.+)$/.exec(inbox[0].headers.authorization);
+  const raw = Buffer.from(k, 'base64url');
+  const vk = crypto.createPublicKey({ format: 'jwk', key: { kty: 'EC', crv: 'P-256', x: raw.subarray(1, 33).toString('base64url'), y: raw.subarray(33).toString('base64url') } });
+  assert.ok(crypto.verify('sha256', Buffer.from(jwt.split('.').slice(0, 2).join('.')), { key: vk, dsaEncoding: 'ieee-p1363' }, Buffer.from(jwt.split('.')[2], 'base64url')));
+
+  // At the shop: Bob's told once, and what couldn't be got is back on
+  inbox.length = 0;
+  st = await call(A, 'POST', `/api/lists/${L}/shopping`, { on: true, shop: 'Aldi' });
+  assert.equal(st.lists[0].shopping.shop, 'Aldi');
+  assert.equal(items(st).find((i) => i.id === 'yeast').out, false);
+  await call(A, 'POST', `/api/lists/${L}/shopping`, { on: true, shop: 'Tesco' });
+  await wait(200);
+  assert.deepEqual(inbox.map((m) => open(m).title), ['Ann is at Aldi']);
+  assert.equal((await call(A, 'POST', `/api/lists/${L}/shopping`, { on: false })).lists[0].shopping, null);
+  // A browser that's gone is forgotten
+  await call(B, 'POST', '/api/push', { ...sub, endpoint: `${SITE}/push/dead` });
+  await op(A, { t: 'add', id: 'ham', list: L, name: 'Ham', at: Date.now() });
+  await wait(400);
+  assert.equal((await call(B, 'GET', '/api/push')).on, false);
+  await op(A, ...['yeast', 'jam', 'tea', 'ham'].map((id) => ({ t: 'set', id, list: L, gone: true, at: Date.now() })));
+
+  // Shops and meals
+  const shop = await call(A, 'POST', `/api/lists/${L}/shops`, { name: 'Aldi', aisles: ['pets', 'veg'] });
+  assert.deepEqual(shop.state.lists[0].shops.map((x) => [x.name, x.aisles]), [['Aldi', ['pets', 'veg']]]);
+  await call(B, 'POST', `/api/lists/${L}/shops`, { id: shop.id, name: 'Aldi 2', aisles: [] });
+  const meal = await call(A, 'POST', `/api/lists/${L}/meals`, { name: 'Spag bol', items: [{ name: 'Mince', qty: '500g' }, {}, { name: 'Pasta' }] });
+  st = await call(B, 'GET', '/api/state');
+  assert.equal(st.lists[0].shops[0].name, 'Aldi 2');
+  assert.equal(st.lists[0].meals[0].items.length, 2);
+  assert.equal((await call(A, 'POST', `/api/lists/${L}/meals`, { name: 'Nowt', items: [] })).status, 400);
+  assert.equal((await call(A, 'DELETE', `/api/lists/${L}/shops/${shop.id}`)).lists[0].shops.length, 0);
+
+  // Recipes and barcodes
+  assert.deepEqual((({ title, lines }) => ({ title, lines }))(await call(A, 'POST', '/api/recipe', { url: `${SITE}/moved` })), { title: 'Spag & bol', lines: ['500g beef mince', '1 onion, chopped', '½ tsp salt'] });
+  assert.deepEqual((await call(A, 'POST', '/api/recipe', { url: `${SITE}/old` })).lines, ['2 eggs']);
+  assert.equal((await call(A, 'POST', '/api/recipe', { url: `${SITE}/none` })).status, 400);
+  assert.equal((await call(A, 'GET', '/api/barcode/5000112637922')).name, 'Heinz Beans');
+  assert.equal((await call(A, 'GET', '/api/barcode/11111111')).name, '');
+  await call(A, 'POST', '/api/barcode', { code: '11111111', name: "Our Kev's pie" });
+  assert.equal((await call(B, 'GET', '/api/barcode/11111111')).name, "Our Kev's pie");
+
+  // The square to scan
+  const sq = await call(A, 'POST', `/api/lists/${L}/invite`, { base: 'https://shop.example.com' });
+  assert.equal(sq.link, `https://shop.example.com/join#${sq.code}`);
+  assert.ok(sq.qr.length > 20 && sq.qr.every((r) => r.length === sq.qr.length));
+
   // Keeping other people out
   const eve = await call(null, 'POST', '/api/join', { code: s.setup, name: 'Eve' });
   const E = eve.token;
@@ -98,7 +189,7 @@ try {
   const eveList = (await call(E, 'POST', '/api/lists', { name: 'Mine' })).list;
   await op(E, { t: 'set', id: 'milk', list: eveList, name: 'Nowt', at: Date.now() });
   assert.deepEqual(items(await call(A, 'GET', '/api/state')).map((i) => i.name), ['Milk']);
-  for (const [m, u] of [['PATCH', ''], ['DELETE', ''], ['POST', '/invite'], ['POST', '/leave']]) assert.equal((await call(E, m, `/api/lists/${L}${u}`, { name: 'x' })).status, 404);
+  for (const [m, u] of [['PATCH', ''], ['DELETE', ''], ['POST', '/invite'], ['POST', '/leave'], ['POST', '/shops'], ['POST', '/meals'], ['DELETE', `/meals/${meal.id}`], ['POST', '/shopping']]) assert.equal((await call(E, m, `/api/lists/${L}${u}`, { name: 'x' })).status, 404);
   assert.equal((await call(B, 'DELETE', `/api/lists/${L}`)).status, 403);
 
   // A second device for Ann, with a code that works once
@@ -131,7 +222,14 @@ try {
   const DAY = 86_400_000;
   for (const [n, days] of [['Bread', [21, 14, 7]], ['Turkey', [365]], ['Jam', [40, 20, 1]]]) for (const d of days) db.prepare("INSERT INTO buys (list, item, key, name, aisle, at) VALUES (?, 'old', ?, ?, 'other', ?)").run(L, n.toLowerCase(), n, Date.now() - d * DAY);
   db.close();
+  allowPrivate = '';
   s = await start();
+  assert.equal((await call(B, 'GET', '/api/state')).lists[0].meals.length, 1);
+  // Pages on the home network can't be read through the server
+  for (const url of [`${SITE}/recipe`, 'http://localhost/', 'http://[::1]/', 'http://[::ffff:127.0.0.1]/', 'http://2130706433/', 'http://192.168.1.1/', 'file:///etc/passwd', 'http://a:b@example.com/', 'nonsense']) {
+    const r = await call(B, 'POST', '/api/recipe', { url });
+    assert.equal(r.error, "That address can't be opened.", url);
+  }
   st = await call(B, 'GET', '/api/state');
   assert.deepEqual(st.lists[0].history.map((h) => [h.name, h.regular]), [['Bread', true], ['Jam', true], ['Milk', false], ['Turkey', false]]);
   assert.equal(fs.readdirSync(path.join(dir, 'backups')).length, 1);
@@ -143,6 +241,7 @@ try {
   assert.equal((await call(B, 'GET', '/api/state')).status, 200);
   console.log('api: ok');
 } finally {
+  site.close();
   await stop();
   fs.rmSync(dir, { recursive: true, force: true });
 }

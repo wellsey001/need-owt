@@ -6,7 +6,11 @@ import zlib from 'node:zlib';
 import { config } from './config.js';
 import { bump, db, nightly, q, rev, tx } from './db.js';
 import { hash, issue, lookUp, setupCode, showCode } from './codes.js';
-import { applyOps, createList, fail, join, leave, membersOf, need, newId, stateFor, text } from './lists.js';
+import { applyOps, createList, fail, join, leave, membersOf, need, newId, saveMeal, saveShop, shopping, stateFor, text } from './lists.js';
+import { fetchPublic } from './net.js';
+import { publicKey, push, subscribe, subscribed, unsubscribe } from './push.js';
+import qrcode from './qrcode-generator.mjs';
+import { readRecipe } from './recipe.js';
 
 const DAY = 86_400_000;
 
@@ -32,6 +36,36 @@ function listen(req, res, me) {
 
 function hangUp(person, keep) {
   for (const res of live.get(person) || []) if (res.token !== keep) res.end();
+}
+
+// ---------- alerts for the web version ----------
+
+const isOpen = (person) => (token) => [...(live.get(person) || [])].some((r) => r.token === token);
+const send = (people, message) => people.forEach((p) => push(p, message, isOpen(p)));
+
+/** "Milk, eggs and 3 more" */
+const some = (l) => (l.length === 1 ? l[0] : l.length <= 4 ? `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}` : `${l.slice(0, 3).join(', ')} and ${l.length - 3} more`);
+
+/** Things added one after another go in one alert, a few seconds after the last. */
+const soon = new Map();
+const WAIT = Number(process.env.ALERT_WAIT_MS || 12_000);
+function added(list, by, id) {
+  const k = `${list} ${by}`;
+  const s = soon.get(k) || { ids: new Set() };
+  s.ids.add(id);
+  clearTimeout(s.timer);
+  s.timer = setTimeout(() => {
+    soon.delete(k);
+    try {
+      const l = q('SELECT name FROM lists WHERE id = ?').get(list);
+      const items = [...s.ids].map((i) => q('SELECT name, qty FROM items WHERE id = ? AND gone = 0 AND done = 0').get(i)).filter(Boolean);
+      if (!l || !items.length) return;
+      const who = q('SELECT name FROM people WHERE id = ?').get(by).name;
+      send(membersOf(list).filter((p) => p !== by), { title: `${who} added to ${l.name}`, body: some(items.map((i) => (i.qty ? `${i.name} (${i.qty})` : i.name))), list });
+    } catch (e) { console.error('[push]', e.message); }
+  }, WAIT);
+  s.timer.unref();
+  soon.set(k, s);
 }
 
 // ---------- who's asking ----------
@@ -103,7 +137,9 @@ on('GET', '/api/events', ({ me, req, res }) => { listen(req, res, me); return nu
 
 on('POST', '/api/ops', ({ me, body }) => {
   if (!Array.isArray(body.ops) || body.ops.length > 500) fail(400, 'Bad request.');
-  for (const l of applyOps(me.id, body.ops, body.now)) tell(membersOf(l));
+  const done = applyOps(me.id, body.ops, body.now);
+  for (const l of done.touched) tell(membersOf(l));
+  for (const a of done.added) added(a.list, me.id, a.id);
   return stateFor(me.id);
 });
 
@@ -149,7 +185,94 @@ on('DELETE', '/api/lists/:id/members/:person', ({ me, id, person }) => {
   return stateFor(me.id);
 });
 
-on('POST', '/api/lists/:id/invite', ({ me, id }) => { need(id, me.id); return issue('invite', me.id, id, 7 * DAY); });
+/** The join link as a square to scan, one string of 0s and 1s for each row. */
+function withSquare(made, base) {
+  let origin;
+  try { const u = new URL(base); if (/^https?:$/.test(u.protocol)) origin = u.origin; } catch { /* an older app, which doesn't ask for one */ }
+  if (!origin || origin.length > 200) return made;
+  const c = qrcode(0, 'M');
+  c.addData(`${origin}/join#${made.code}`);
+  c.make();
+  const n = c.getModuleCount();
+  return { ...made, link: `${origin}/join#${made.code}`, qr: Array.from({ length: n }, (_, y) => Array.from({ length: n }, (_, x) => (c.isDark(y, x) ? '1' : '0')).join('')) };
+}
+on('POST', '/api/lists/:id/invite', ({ me, id, body }) => { need(id, me.id); return withSquare(issue('invite', me.id, id, 7 * DAY), body.base); });
+
+for (const [kind, save] of [['shops', saveShop], ['meals', saveMeal]]) {
+  on('POST', `/api/lists/:id/${kind}`, ({ me, id, body }) => {
+    need(id, me.id);
+    const made = save(id, body);
+    tell(membersOf(id));
+    return { id: made, state: stateFor(me.id) };
+  });
+  on('DELETE', `/api/lists/:id/${kind}/:which`, ({ me, id, which }) => {
+    need(id, me.id);
+    q(`DELETE FROM ${kind} WHERE id = ? AND list = ?`).run(which, id);
+    bump();
+    tell(membersOf(id));
+    return stateFor(me.id);
+  });
+}
+
+on('POST', '/api/lists/:id/shopping', ({ me, id, body }) => {
+  const l = need(id, me.id);
+  const again = l.shop_by === me.id && Date.now() - l.shop_at < 10 * 60_000;
+  shopping(id, me.id, !!body.on, body.shop);
+  tell(membersOf(id));
+  // Pressing it twice, or changing which shop, doesn't bother everyone twice
+  if (body.on && !again) send(membersOf(id).filter((p) => p !== me.id), { title: `${me.name} is at ${text(body.shop, 40) || 'the shop'}`, body: `Need owt? Add it to ${l.name} now.`, list: id });
+  return stateFor(me.id);
+});
+
+/** Looking things up on the internet: a few at a time each, so it can't be used to hammer another site. */
+const looks = new Map();
+function lookOnce(person) {
+  const now = Date.now();
+  const mine = (looks.get(person) || []).filter((t) => t > now - 10 * 60_000);
+  if (mine.length >= 60) fail(429, "That's a lot of looking things up. Try again in ten minutes.");
+  looks.set(person, [...mine, now]);
+}
+const BROWSER = { 'user-agent': 'Mozilla/5.0 (compatible; NeedOwt/1.0; +https://github.com/wellsey001/need-owt)', accept: 'text/html,application/xhtml+xml,*/*;q=0.8', 'accept-language': 'en-GB,en;q=0.9' };
+
+on('POST', '/api/recipe', async ({ me, body }) => {
+  lookOnce(me.id);
+  let r;
+  try { r = await fetchPublic(String(body.url || '').slice(0, 2000), { headers: BROWSER }); } catch (e) { fail(400, e.status ? e.message : "That page wouldn't open. Copy the ingredients and paste them in instead."); }
+  if (r.status >= 400) fail(400, "That site wouldn't let the page be read. Copy the ingredients and paste them in instead.");
+  return readRecipe(r.text) || fail(404, "Couldn't find any ingredients on that page. Copy them and paste them in instead.");
+});
+
+const isCode = (c) => /^\d{8,14}$/.test(c);
+on('GET', '/api/barcode/:code', async ({ me, code }) => {
+  if (!isCode(code)) fail(400, "That isn't a shopping barcode.");
+  const had = q('SELECT name FROM products WHERE code = ?').get(code);
+  if (had) return { code, name: had.name };
+  lookOnce(me.id);
+  let name = '';
+  try {
+    const r = await fetchPublic(`${process.env.PRODUCTS_URL || 'https://world.openfoodfacts.org'}/api/v2/product/${code}.json?product_type=all&fields=product_name,product_name_en,brands`, { headers: { ...BROWSER, 'user-agent': 'NeedOwt/1.0 (https://github.com/wellsey001/need-owt)', accept: 'application/json' } });
+    const p = r.status === 200 ? JSON.parse(r.text).product || {} : {};
+    name = text(p.product_name_en || p.product_name, 100);
+    const brand = text(String(p.brands || '').split(',')[0], 40);
+    if (name && brand && !name.toLowerCase().includes(brand.toLowerCase())) name = `${brand} ${name}`;
+  } catch (e) { console.error(`[barcode] ${e.message}`); }
+  if (name) q('INSERT OR IGNORE INTO products VALUES (?, ?, 0)').run(code, name);
+  return { code, name };
+});
+/** What someone calls it. Scanning it again gives that name. */
+on('POST', '/api/barcode', ({ body }) => {
+  const code = String(body.code || '');
+  const name = text(body.name, 120);
+  if (!isCode(code) || !name) fail(400, 'Give it a name.');
+  q('INSERT INTO products VALUES (?, ?, 1) ON CONFLICT(code) DO UPDATE SET name = excluded.name, taught = 1').run(code, name);
+  return { code, name };
+});
+
+on('GET', '/api/push', ({ me }) => ({ key: publicKey, on: subscribed(me.token) }));
+on('POST', '/api/push', ({ me, body }) => {
+  if (body.off) unsubscribe(me.token); else subscribe(me.token, me.id, body);
+  return { on: !body.off };
+});
 
 on('(?:PATCH|POST)', '/api/me', ({ me, body }) => {
   q('UPDATE people SET name = ? WHERE id = ?').run(text(body.name, 30) || fail(400, 'Your name can’t be empty.'), me.id);
@@ -158,7 +281,7 @@ on('(?:PATCH|POST)', '/api/me', ({ me, body }) => {
   return stateFor(me.id);
 });
 
-on('POST', '/api/me/link', ({ me }) => issue('link', me.id, null, 10 * 60_000));
+on('POST', '/api/me/link', ({ me, body }) => withSquare(issue('link', me.id, null, 10 * 60_000), body.base));
 on('GET', '/api/me/devices', ({ me }) => ({
   devices: q('SELECT token, name, seen FROM devices WHERE person = ? ORDER BY seen DESC').all(me.id).map((d) => ({ name: d.name, seen: d.seen, here: d.token === me.token })),
 }));
@@ -193,7 +316,7 @@ function readBody(req) {
   });
 }
 
-function send(req, res, status, data) {
+function reply(req, res, status, data) {
   let buf = Buffer.from(JSON.stringify(data));
   res.setHeader('content-type', 'application/json; charset=utf-8');
   res.setHeader('cache-control', 'private, no-cache');
@@ -214,15 +337,15 @@ async function api(req, res, url) {
       const me = whoIs(req);
       if (!me && !r.open) fail(401, "You've been signed out. Join again with a code.");
       const body = req.method === 'GET' ? {} : await readBody(req);
-      const out = r.fn({ req, res, me, body, ...m.groups });
+      const out = await r.fn({ req, res, me, body, ...m.groups });
       if (out === null) return;
       if (out === 304) { res.writeHead(304); return res.end(); }
-      return send(req, res, 200, out);
+      return reply(req, res, 200, out);
     }
     fail(404, 'Not found.');
   } catch (e) {
     if (!e.status) console.error(`[api] ${req.method} ${url}:`, e);
-    if (!res.headersSent) send(req, res, e.status || 500, { error: e.status ? e.message : 'Something went wrong on the server.' });
+    if (!res.headersSent) reply(req, res, e.status || 500, { error: e.status ? e.message : 'Something went wrong on the server.' });
   }
 }
 
@@ -242,7 +365,7 @@ function keep(url, raw) {
   files.set(url, { raw, type, small, tag: `"${hash(raw).slice(0, 16)}"` });
 }
 load(config.webDir, '/');
-keep('/aisles.json', fs.readFileSync(path.join(config.sharedDir, 'aisles.json')));
+for (const f of ['aisles.json', 'words.json']) keep(`/${f}`, fs.readFileSync(path.join(config.sharedDir, f)));
 
 function page(req, res, url) {
   const f = files.get(url === '/' || url === '/join' ? '/index.html' : url);

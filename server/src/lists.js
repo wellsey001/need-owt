@@ -1,7 +1,7 @@
 // Lists and what's on them.
 import crypto from 'node:crypto';
 import { bump, q, rev, tx } from './db.js';
-import { keyOf } from '../web/logic.js';
+import { atShop, keyOf } from '../web/logic.js';
 
 const DAY = 86_400_000;
 export const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
@@ -41,14 +41,17 @@ function history(list, now) {
 
 export function stateFor(person, now = Date.now()) {
   const me = q('SELECT id, name, colour FROM people WHERE id = ?').get(person);
-  const lists = q('SELECT l.id, l.name, l.owner FROM lists l JOIN members m ON m.list = l.id WHERE m.person = ? ORDER BY m.joined, l.created').all(person);
+  const lists = q('SELECT l.id, l.name, l.owner, l.shop_by, l.shop_at, l.shop_name FROM lists l JOIN members m ON m.list = l.id WHERE m.person = ? ORDER BY m.joined, l.created').all(person);
   return {
     me, rev: rev(),
     lists: lists.map((l) => ({
-      ...l,
+      id: l.id, name: l.name, owner: l.owner,
+      shopping: atShop({ shopping: l.shop_by && { by: l.shop_by, at: l.shop_at, shop: l.shop_name || '' } }, now),
+      shops: q('SELECT id, name, aisles FROM shops WHERE list = ? ORDER BY name').all(l.id).map((s) => ({ ...s, aisles: JSON.parse(s.aisles) })),
+      meals: q('SELECT id, name, items FROM meals WHERE list = ? ORDER BY name').all(l.id).map((m) => ({ ...m, items: JSON.parse(m.items) })),
       members: q('SELECT p.id, p.name, p.colour FROM members m JOIN people p ON p.id = m.person WHERE m.list = ? ORDER BY m.joined').all(l.id),
       items: q('SELECT * FROM items WHERE list = ? AND gone = 0 ORDER BY at').all(l.id).map((i) => ({
-        id: i.id, name: i.name, qty: i.qty, note: i.note, aisle: i.aisle, done: !!i.done, doneBy: i.done_by, doneAt: i.done_at, gone: false, by: i.by, at: i.at,
+        id: i.id, name: i.name, qty: i.qty, note: i.note, aisle: i.aisle, done: !!i.done, doneBy: i.done_by, doneAt: i.done_at, gone: false, out: !!i.out, by: i.by, at: i.at,
       })),
       history: history(l.id, now),
       learned: Object.fromEntries(q('SELECT key, aisle FROM learned WHERE list = ?').all(l.id).map((r) => [r.key, r.aisle])),
@@ -67,6 +70,7 @@ export function applyOps(person, ops, theirNow) {
   const now = Date.now();
   const skew = Number.isFinite(theirNow) ? now - theirNow : 0;
   const touched = new Set();
+  const added = [];
   tx(() => {
     for (const op of ops) {
       if (!op || typeof op !== 'object') continue;
@@ -82,14 +86,16 @@ export function applyOps(person, ops, theirNow) {
         q('INSERT INTO items (id, list, name, qty, note, aisle, by, at, changed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
           .run(id, list, name, text(op.qty, FIELDS.qty), text(op.note, FIELDS.note), text(op.aisle, FIELDS.aisle) || 'other', person, at, now);
         touched.add(list);
+        added.push({ list, id });
       } else if (op.t === 'set' && old && old.list === list) {
         set(old, op, person, at, now);
         touched.add(list);
+        if (op.again) added.push({ list, id });
       }
     }
     if (touched.size) bump();
   });
-  return [...touched];
+  return { touched: [...touched], added };
 }
 
 function set(it, op, person, at, now) {
@@ -116,12 +122,16 @@ function set(it, op, person, at, now) {
       q('DELETE FROM buys WHERE item = ? AND at > ?').run(it.id, at - DAY / 2);
     }
     it.done = done;
+    if (done) it.out = 0;
     it.done_by = done ? person : null;
     it.done_at = done ? at : null;
-    if (!done && op.again) { it.by = person; it.at = at; }
   }
-  q('UPDATE items SET name=?, qty=?, note=?, aisle=?, done=?, done_by=?, done_at=?, gone=?, by=?, at=?, stamps=?, changed=? WHERE id=?')
-    .run(it.name, it.qty, it.note, it.aisle, it.done, it.done_by, it.done_at, it.gone, it.by, it.at, JSON.stringify(stamps), now, it.id);
+  // Couldn't be got. It waits there until the next shop.
+  if (newer('out')) it.out = op.out && !it.done ? 1 : 0;
+  // Asked for again, after being bought or not found
+  if (op.again && !it.done && at >= it.at) { it.by = person; it.at = at; }
+  q('UPDATE items SET name=?, qty=?, note=?, aisle=?, done=?, done_by=?, done_at=?, gone=?, out=?, by=?, at=?, stamps=?, changed=? WHERE id=?')
+    .run(it.name, it.qty, it.note, it.aisle, it.done, it.done_by, it.done_at, it.gone, it.out, it.by, it.at, JSON.stringify(stamps), now, it.id);
 }
 
 export function createList(person, name) {
@@ -129,7 +139,7 @@ export function createList(person, name) {
   if (q('SELECT count(*) n FROM members WHERE person = ?').get(person).n >= 50) fail(400, "That's fifty lists already. Delete one first.");
   const id = newId();
   tx(() => {
-    q('INSERT INTO lists VALUES (?, ?, ?, ?)').run(id, n, person, Date.now());
+    q('INSERT INTO lists (id, name, owner, created) VALUES (?, ?, ?, ?)').run(id, n, person, Date.now());
     q('INSERT INTO members VALUES (?, ?, ?)').run(id, person, Date.now());
     bump();
   });
@@ -148,8 +158,51 @@ export function leave(list, person) {
     const next = q('SELECT person FROM members WHERE list = ? ORDER BY joined LIMIT 1').get(list);
     if (!next) q('DELETE FROM lists WHERE id = ?').run(list);
     else q('UPDATE lists SET owner = ? WHERE id = ? AND owner = ?').run(next.person, list, person);
+    q('UPDATE lists SET shop_by = NULL WHERE id = ? AND shop_by = ?').run(list, person);
     // Their invites stop working too
     q('DELETE FROM codes WHERE list = ? AND person = ?').run(list, person);
+    bump();
+  });
+}
+
+/** A shop, with its aisles in the order you walk past them. */
+export function saveShop(list, body) {
+  const name = text(body.name, 40) || fail(400, 'Give the shop a name.');
+  const aisles = JSON.stringify((Array.isArray(body.aisles) ? body.aisles : []).map((a) => text(a, 20)).filter(Boolean).slice(0, 40));
+  return save('shops', list, body.id, name, 'aisles', aisles);
+}
+
+/** Things that go together, to add in one go. */
+export function saveMeal(list, body) {
+  const name = text(body.name, 60) || fail(400, 'Give the meal a name.');
+  const items = (Array.isArray(body.items) ? body.items : []).slice(0, 80)
+    .map((i) => ({ name: text(i?.name, FIELDS.name), qty: text(i?.qty, FIELDS.qty) })).filter((i) => i.name);
+  if (!items.length) fail(400, 'Put in at least one thing.');
+  return save('meals', list, body.id, name, 'items', JSON.stringify(items));
+}
+
+// [table] and [column] only ever come from the two functions above
+function save(table, list, id, name, column, value) {
+  const had = text(id, 40);
+  if (had) {
+    if (!q(`UPDATE ${table} SET name = ?, ${column} = ? WHERE id = ? AND list = ?`).run(name, value, had, list).changes) fail(404, "That isn't there any more.");
+    bump();
+    return had;
+  }
+  if (q(`SELECT count(*) n FROM ${table} WHERE list = ?`).get(list).n >= 200) fail(400, 'There are 200 already. Delete one first.');
+  const made = newId();
+  q(`INSERT INTO ${table} (id, list, name, ${column}) VALUES (?, ?, ?, ?)`).run(made, list, name, value);
+  bump();
+  return made;
+}
+
+export function shopping(list, person, on, shop) {
+  tx(() => {
+    if (on) {
+      q('UPDATE lists SET shop_by = ?, shop_at = ?, shop_name = ? WHERE id = ?').run(person, Date.now(), text(shop, 40), list);
+      // A new shop, so what the last one didn't have is worth looking for again
+      q('UPDATE items SET out = 0, changed = ? WHERE list = ? AND out = 1').run(Date.now(), list);
+    } else q('UPDATE lists SET shop_by = NULL WHERE id = ?').run(list);
     bump();
   });
 }

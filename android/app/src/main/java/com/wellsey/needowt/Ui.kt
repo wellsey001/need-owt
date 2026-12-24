@@ -70,7 +70,7 @@ fun Context.hbox() = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICA
 fun Context.vbox() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 fun View.pad(l: Int, t: Int, r: Int, b: Int) = setPaddingRelative(context.dp(l), context.dp(t), context.dp(r), context.dp(b))
 
-enum class Font(val res: Int) { BODY(R.font.body), BOLD(R.font.bold), SIGN(R.font.sign) }
+enum class Font(val res: Int) { BODY(R.font.body), BOLD(R.font.bold), SIGN(R.font.sign), BRAND(R.font.brand) }
 
 private val fonts = HashMap<Font, Typeface>()
 fun Context.face(f: Font): Typeface = fonts.getOrPut(f) { resources.getFont(f.res) }
@@ -99,7 +99,7 @@ fun View.press(radius: Int, light: Boolean = Pal.dark, onClick: () -> Unit) {
 
 /** Line icons on a 24-unit grid. */
 class Icon(ctx: Context, private val kind: Kind, private val color: Int, width: Float = 2.3f) : View(ctx) {
-    enum class Kind { PLUS, BACK, GEAR, EDIT, DOWN, TICK, CLOSE, SHARE }
+    enum class Kind { MIC, SHOP, SCAN, BOOK, POT, PLUS, BACK, GEAR, EDIT, DOWN, TICK, CLOSE, SHARE }
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -122,6 +122,26 @@ class Icon(ctx: Context, private val kind: Kind, private val color: Int, width: 
         c.translate((width - 24 * s) / 2, (height - 24 * s) / 2)
         c.scale(s, s)
         when (kind) {
+            Kind.MIC -> {
+                c.drawRoundRect(9f, 3.5f, 15f, 14.5f, 3f, 3f, paint)
+                c.drawArc(5.5f, 5f, 18.5f, 18f, 0f, 180f, false, paint)
+                c.lines(12f, 18f, 12f, 21f)
+            }
+            Kind.SHOP -> {
+                c.lines(4f, 12f, 4f, 20f, 20f, 20f, 20f, 12f)
+                c.lines(3f, 10f, 5f, 4f, 19f, 4f, 21f, 10f)
+                for (x in listOf(3f, 9f, 15f)) c.drawArc(x, 7f, x + 6f, 13f, 0f, 180f, false, paint)
+                c.lines(10f, 20f, 10f, 15.5f, 14f, 15.5f, 14f, 20f)
+            }
+            Kind.SCAN -> {
+                c.lines(4f, 8f, 4f, 4f, 8f, 4f); c.lines(16f, 4f, 20f, 4f, 20f, 8f); c.lines(20f, 16f, 20f, 20f, 16f, 20f); c.lines(8f, 20f, 4f, 20f, 4f, 16f)
+                for (x in listOf(8f, 12f, 16f)) c.lines(x, 8f, x, 16f)
+            }
+            Kind.BOOK -> { c.lines(12f, 6.5f, 8f, 5f, 4f, 5f, 4f, 18f, 8f, 18f, 12f, 19.5f, 16f, 18f, 20f, 18f, 20f, 5f, 16f, 5f, 12f, 6.5f); c.lines(12f, 6.5f, 12f, 19.5f) }
+            Kind.POT -> {
+                c.drawPath(Path().apply { moveTo(4f, 10f); lineTo(4f, 16f); quadTo(4f, 20f, 8f, 20f); lineTo(16f, 20f); quadTo(20f, 20f, 20f, 16f); lineTo(20f, 10f) }, paint)
+                c.lines(2f, 10f, 22f, 10f); c.lines(9f, 6.5f, 9f, 4f); c.lines(14f, 6.5f, 14f, 4f)
+            }
             Kind.PLUS -> { c.lines(12f, 5f, 12f, 19f); c.lines(5f, 12f, 19f, 12f) }
             Kind.BACK -> c.lines(15f, 5f, 8f, 12f, 15f, 19f)
             Kind.DOWN -> c.lines(6f, 9f, 12f, 15f, 18f, 9f)
@@ -188,6 +208,42 @@ fun Context.field(hint: String, value: String = "", max: Int = 120, caps: Int = 
     minHeight = dp(52)
     inputType = InputType.TYPE_CLASS_TEXT or caps
     setSingleLine()
+}
+
+/** A box for several lines. */
+fun Context.area(hint: String, value: String = "") = field(hint, value, 8000).apply {
+    isSingleLine = false
+    inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+    gravity = Gravity.TOP
+    minLines = 5
+    maxLines = 10
+}
+
+/** A row to choose from, with a picture. */
+fun Context.choice(kind: Icon.Kind, title: String, detail: String?, go: () -> Unit) = hbox().apply {
+    pad(14, 10, 12, 10)
+    minimumHeight = dp(58)
+    addView(Icon(context, kind, Pal.link), lp(dp(26), dp(26)))
+    addView(vbox().apply {
+        addView(label(title, 17f, font = Font.BOLD))
+        if (detail != null) addView(label(detail, 15f, Pal.sub))
+    }, lp(0, WRAP, 1f).apply { marginStart = dp(14) })
+    press(0, onClick = go)
+}
+
+/** The join link as a square to scan. Always black on white, which is what cameras look for. */
+class Square(ctx: Context, private val rows: List<String>) : View(ctx) {
+    private val paint = Paint().apply { color = Color.BLACK }
+    init { background = rounded(Color.WHITE, ctx.dp(12)); contentDescription = "QR code with the join link" }
+    override fun onMeasure(w: Int, h: Int) { val s = minOf(MeasureSpec.getSize(w), context.dp(250)); setMeasuredDimension(s, s) }
+    override fun onDraw(c: Canvas) {
+        val edge = context.dp(16)
+        // Whole pixels, so there are no hairline gaps between the blocks
+        val b = (width - 2 * edge) / rows.size
+        if (b < 1) return
+        val from = (width - b * rows.size) / 2
+        rows.forEachIndexed { y, r -> r.forEachIndexed { x, k -> if (k == '1') c.drawRect((from + x * b).toFloat(), (from + y * b).toFloat(), (from + (x + 1) * b).toFloat(), (from + (y + 1) * b).toFloat(), paint) } }
+    }
 }
 
 /** A person: their initial on their colour. */

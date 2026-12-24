@@ -62,7 +62,7 @@ class ListWidget : AppWidgetProvider() {
                 // Everything goes to the home screen in one parcel, so there's a limit on how much
                 if (Store.prefs.sorted) {
                     var n = 0
-                    for ((a, items) in l.byAisle(Store.aisles)) { if (n >= 100) break; head(a.name); items.take(100 - n).forEach { row(it); n++ } }
+                    for ((a, items) in Store.byAisle(l)) { if (n >= 100) break; head(a.name); items.take(100 - n).forEach { row(it); n++ } }
                 } else open.take(100).forEach(::row)
                 // Just ticked, in case it was the wrong one
                 val just = l.done.filter { System.currentTimeMillis() - it.doneAt < 60 * 60_000 }.take(5)

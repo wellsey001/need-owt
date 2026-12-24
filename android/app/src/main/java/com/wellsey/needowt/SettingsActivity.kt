@@ -114,12 +114,13 @@ class SettingsActivity : Activity() {
         show()
     }
 
-    private fun link() = Store.ask("POST", "/api/me/link", JSONObject()) { o, e ->
+    private fun link() = Store.ask("POST", "/api/me/link", JSONObject().put("base", Store.prefs.server)) { o, e ->
         if (isFinishing || isDestroyed) return@ask
         if (o == null) return@ask say(e!!)
         Sheet(this, "Another device").apply {
+            o.optJSONArray("qr")?.let { add(centred(Square(this@SettingsActivity, it.strings()))) }
             add(codeTicket(o.getString("code")))
-            words("On the other device, open the app or go to ${Store.prefs.server} and type this in within ten minutes. It works once, and signs in as you.")
+            words("Scan the square with the other device within ten minutes, or go to ${Store.prefs.server} on it and type the code. It works once, and signs in as you.")
             show()
         }
     }

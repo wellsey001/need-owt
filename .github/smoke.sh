@@ -17,7 +17,7 @@ bob_adds() { post /api/ops "{\"ops\":[{\"t\":\"add\",\"id\":\"b$RANDOM$RANDOM\",
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 adb root; sleep 3; adb wait-for-device
 adb shell settings put global hide_error_dialogs 1
-adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
+adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS; adb shell pm grant $PKG android.permission.CAMERA
 sleep 20   # let the emulator settle after starting
 
 read_screen() { rm -f "$OUT/ui.xml"; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1; }
@@ -49,6 +49,14 @@ adb shell input swipe 540 1700 540 700; sleep 1; tap "Clear"; shot 06b-cleared 1
 tap "Edit Milk"; shot 07-edit 1; adb shell input keyevent KEYCODE_BACK; adb shell input keyevent KEYCODE_BACK; sleep 1; icon; sleep 3
 tap "Shared with 2 people"; tap "Invite someone"; shot 08-share 2; adb shell input keyevent KEYCODE_BACK
 tap "Big shop. Switch list"; shot 09-lists 1; adb shell input keyevent KEYCODE_BACK
+# A message shared from another app
+adb shell "am start -a android.intent.action.SEND -t text/plain -n $PKG/.MainActivity --es android.intent.extra.TEXT 'Can you get jam, crisps and 2 tins of beans please x'"
+shot 09a-shared 3; tap "Add 3"; see "Beans, 2 tins"
+tap "More ways to add"; shot 09b-more 1; tap "Scan a barcode"; shot 09c-scan 5; tap "Type it instead"; adb shell input text "Firelighters"; sleep 2; shot 09d-name 1; adb shell input keyevent KEYCODE_ENTER; see "Firelighters"
+tap "More ways to add"; tap "Saved meals"; tap "New meal"; tap "Spag bol"; adb shell input text "Chilli"; tap "500g mince.*"; adb shell input text "Kidney%sbeans"; adb shell input keyevent KEYCODE_BACK; sleep 1; shot 09e-meal 1; tap "Save"; shot 09f-meals 3; tap "Chilli"; shot 09g-pick 1; tap "Add 1"; see "Kidney beans"
+tap "I.m at the shop"; tap "Add a shop"; tap "Aldi"; adb shell input text "Tesco"; adb shell input keyevent KEYCODE_BACK; sleep 1; tap "Household"; tap "Bakery"; shot 09h-shop 1; adb shell input swipe 540 1700 540 400; sleep 1; tap "Save"; sleep 2; shot 09i-shops 1; tap "Tesco"; shot 09j-at-shop 3; see "You.re at Tesco"
+tap "Edit Jam"; tap "Can.t get it"; shot 09k-missing 2; adb shell input swipe 540 1500 540 400; shot 09l-missing 1
+tap "Finished"; adb shell input swipe 540 500 540 1700; tap "Finished"; see "I.m at the shop (Tesco)"
 # No signal: changes wait, then go
 adb shell svc wifi disable; adb shell svc data disable; sleep 3
 tap "Bananas, 6"; shot 10-offline 2
@@ -56,7 +64,7 @@ adb shell svc wifi enable; adb shell svc data enable; sleep 6; shot 10b-back-onl
 curl -s -H "Authorization: Bearer $BOB" $S/api/state | python3 -c 'import json,sys;print("server has:",[(i["name"],i["done"]) for i in json.load(sys.stdin)["lists"][0]["items"]])'
 tap Settings; shot 11-settings 1; tap "Instant alerts"; adb shell input swipe 540 1600 540 500; shot 12-settings 1
 tap "Add the widget"; sleep 2; tap "Add to home screen"; adb shell input keyevent KEYCODE_HOME; sleep 2
-bob_adds "Ham" meat; bob_adds "Crumpets" bakery; sleep 5
+bob_adds "Ham" meat; bob_adds "Crumpets" bakery; post /api/lists/$LIST/shopping '{"on":true,"shop":"Aldi"}' >/dev/null; sleep 5
 shot 13-widget 1; tap "Ham"; shot 14-widget-ticked 3
 adb shell cmd statusbar expand-notifications; shot 15-alert 2
 adb shell dumpsys notification --noredact | grep -E "android.title=|android.text="
