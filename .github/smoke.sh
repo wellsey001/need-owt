@@ -1,0 +1,55 @@
+#!/bin/bash
+# Uses the app on an emulator the way a person would, against a real server, and saves what it looks like.
+PKG=com.wellsey.needowt
+OUT=smoke; mkdir -p $OUT
+S=http://127.0.0.1:42070
+(cd server && SETUP_CODE=SETUPCODE1 DATA_DIR=/tmp/needowt node src/index.js > /tmp/server.log 2>&1 &)
+sleep 2
+post() { curl -s -X POST -H "Authorization: Bearer $BOB" -d "$2" "$S$1"; }
+BOB=$(curl -s -X POST -d '{"code":"SETUPCODE1","name":"Bob"}' $S/api/join | python3 -c 'import json,sys;print(json.load(sys.stdin)["token"])')
+LIST=$(post /api/lists '{"name":"Big shop"}' | python3 -c 'import json,sys;print(json.load(sys.stdin)["list"])')
+CODE=$(post /api/lists/$LIST/invite '{}' | python3 -c 'import json,sys;print(json.load(sys.stdin)["code"])')
+bob_adds() { post /api/ops "{\"ops\":[{\"t\":\"add\",\"id\":\"b$RANDOM$RANDOM\",\"list\":\"$LIST\",\"name\":\"$1\",\"aisle\":\"$2\"}]}" >/dev/null; }
+
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+adb root; sleep 3; adb wait-for-device
+adb shell settings put global hide_error_dialogs 1
+adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
+sleep 20   # let the emulator settle after starting
+
+dump() { rm -f "$OUT/ui.xml"; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1; }
+find_it() { grep -oE "(text|content-desc)=\"$1\"[^>]*bounds=\"[^\"]*\"" "$OUT/ui.xml" | tail -1 | sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]"/\1 \2 \3 \4/'; }
+tap() { for _ in 1 2 3; do dump; b=$(find_it "$1"); if [ -n "$b" ]; then set -- $b; adb shell input tap $((($1+$3)/2)) $((($2+$4)/2)); sleep 2; return; fi; sleep 2; done; echo "MISSING on screen: $1"; }
+see() { for _ in 1 2 3 4; do dump; [ -n "$(find_it "$1")" ] && { echo "ok: $1"; return; }; sleep 2; done; echo "MISSING on screen: $1"; }
+shot() { sleep "${2:-2}"; adb exec-out screencap -p > "$OUT/$1.png"; }
+icon() { adb shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $PKG/.MainActivity; }
+adb logcat -c; adb logcat -b crash -c
+
+icon; sleep 1; for n in 1 2 3; do adb exec-out screencap -p > $OUT/00-opening-$n.png; done
+shot 01-join 5
+adb shell "am start -a android.intent.action.VIEW -d 'needowt://join?server=http%3A%2F%2F10.0.2.2%3A42070&code=$CODE'"; shot 02-invite 3
+tap "So people know who added what"; adb shell input text Ann; tap Join; shot 03-empty 4
+tap "Need owt?"; adb shell input text "2%spints%sof%smilk,eggs,6%sbananas,tinned%stomatoes,bog%sroll"; shot 04-typing 1; adb shell input keyevent KEYCODE_ENTER; shot 05-added 2
+bob_adds "Dog food" pets; see "Dog food, added by Bob"
+tap "Eggs"; shot 06-ticked 2
+adb shell input keyevent KEYCODE_BACK; sleep 1; icon; sleep 3
+tap "Edit Milk"; shot 07-edit 1; adb shell input keyevent KEYCODE_BACK; adb shell input keyevent KEYCODE_BACK; sleep 1; icon; sleep 3
+tap "Shared with 2 people"; tap "Invite someone"; shot 08-share 2; adb shell input keyevent KEYCODE_BACK
+tap "Big shop. Switch list"; shot 09-lists 1; adb shell input keyevent KEYCODE_BACK
+# No signal: changes wait, then go
+adb shell svc wifi disable; adb shell svc data disable; sleep 3
+tap "6 bananas"; tap "Bananas, 6"; shot 10-offline 2
+adb shell svc wifi enable; adb shell svc data enable; sleep 12
+curl -s -H "Authorization: Bearer $BOB" $S/api/state | python3 -c 'import json,sys;print("server has:",[(i["name"],i["done"]) for i in json.load(sys.stdin)["lists"][0]["items"]])'
+tap Settings; shot 11-settings 1; tap "Instant alerts"; adb shell input swipe 540 1600 540 500; shot 12-settings 1
+tap "Add the widget"; sleep 2; tap "Add to home screen"; tap "Add automatically"; adb shell input keyevent KEYCODE_HOME; sleep 2
+bob_adds "Ham" meat; bob_adds "Crumpets" bakery; sleep 5
+shot 13-widget 1; tap "Ham"; shot 14-widget-ticked 3
+adb shell cmd statusbar expand-notifications; shot 15-alert 2
+adb shell dumpsys notification --noredact | grep -E "android.title=|android.text="
+adb shell cmd statusbar collapse
+adb shell cmd uimode night yes; adb shell am force-stop $PKG; icon; shot 16-dark 6
+
+adb logcat -d -b crash > "$OUT/crash.txt"
+if [ -s $OUT/crash.txt ]; then echo "=== CRASH ==="; cat $OUT/crash.txt; else echo "No crashes"; fi
+exit 0

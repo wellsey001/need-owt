@@ -1,0 +1,289 @@
+{
+ "parse": [
+  [
+   "milk",
+   "Milk",
+   ""
+  ],
+  [
+   "2 milk",
+   "Milk",
+   "2"
+  ],
+  [
+   "2x milk",
+   "Milk",
+   "2"
+  ],
+  [
+   "2 x milk",
+   "Milk",
+   "2"
+  ],
+  [
+   "milk x2",
+   "Milk",
+   "2"
+  ],
+  [
+   "milk x 2",
+   "Milk",
+   "2"
+  ],
+  [
+   "500g mince",
+   "Mince",
+   "500g"
+  ],
+  [
+   "2 pints of milk",
+   "Milk",
+   "2 pints"
+  ],
+  [
+   "1.5 kg potatoes",
+   "Potatoes",
+   "1.5 kg"
+  ],
+  [
+   "mince 500g",
+   "Mince",
+   "500g"
+  ],
+  [
+   "7 up",
+   "7 up",
+   ""
+  ],
+  [
+   "7up",
+   "7up",
+   ""
+  ],
+  [
+   "  brown   sauce ",
+   "Brown sauce",
+   ""
+  ],
+  [
+   "dozen eggs",
+   "Eggs",
+   "dozen"
+  ],
+  [
+   "6 eggs",
+   "Eggs",
+   "6"
+  ],
+  [
+   "AA batteries",
+   "AA batteries",
+   ""
+  ],
+  [
+   "2 tins of tomatoes",
+   "Tomatoes",
+   "2 tins"
+  ],
+  [
+   "half a cucumber",
+   "Cucumber",
+   "half"
+  ],
+  [
+   "12",
+   "12",
+   ""
+  ]
+ ],
+ "guess": [
+  [
+   "Milk",
+   "dairy"
+  ],
+  [
+   "chocolate milk",
+   "dairy"
+  ],
+  [
+   "milk chocolate",
+   "snacks"
+  ],
+  [
+   "tomatoes",
+   "veg"
+  ],
+  [
+   "tinned tomatoes",
+   "cupboard"
+  ],
+  [
+   "2 tins of tomatoes",
+   "cupboard"
+  ],
+  [
+   "tomato ketchup",
+   "cupboard"
+  ],
+  [
+   "cheese and onion crisps",
+   "snacks"
+  ],
+  [
+   "bread rolls",
+   "bakery"
+  ],
+  [
+   "bog roll",
+   "household"
+  ],
+  [
+   "Toilet rolls",
+   "household"
+  ],
+  [
+   "fish fingers",
+   "frozen"
+  ],
+  [
+   "frozen salmon",
+   "frozen"
+  ],
+  [
+   "peaches",
+   "veg"
+  ],
+  [
+   "strawberries",
+   "veg"
+  ],
+  [
+   "loaves",
+   "bakery"
+  ],
+  [
+   "dog food",
+   "pets"
+  ],
+  [
+   "Yorkshire Tea",
+   "drinks"
+  ],
+  [
+   "Yorkshire puddings",
+   "frozen"
+  ],
+  [
+   "orange juice",
+   "drinks"
+  ],
+  [
+   "oranges",
+   "veg"
+  ],
+  [
+   "tin foil",
+   "household"
+  ],
+  [
+   "can of coke",
+   "drinks"
+  ],
+  [
+   "nappies",
+   "baby"
+  ],
+  [
+   "Henderson's Relish",
+   "cupboard"
+  ],
+  [
+   "batteries",
+   "household"
+  ],
+  [
+   "wine",
+   "booze"
+  ],
+  [
+   "flux capacitor",
+   "other"
+  ],
+  [
+   "pâté",
+   "meat"
+  ],
+  [
+   "",
+   "other"
+  ],
+  [
+   "baby wipes",
+   "baby"
+  ],
+  [
+   "peanut butter",
+   "cupboard"
+  ],
+  [
+   "butter",
+   "dairy"
+  ],
+  [
+   "red wine vinegar",
+   "cupboard"
+  ]
+ ],
+ "split": [
+  [
+   "milk, eggs, bread",
+   [
+    "milk",
+    "eggs",
+    "bread"
+   ]
+  ],
+  [
+   "milk\neggs\n\n- bread",
+   [
+    "milk",
+    "eggs",
+    "bread"
+   ]
+  ],
+  [
+   "salt and vinegar crisps",
+   [
+    "salt and vinegar crisps"
+   ]
+  ],
+  [
+   "1,5 kg flour",
+   [
+    "1,5 kg flour"
+   ]
+  ]
+ ],
+ "same": [
+  [
+   "Tomato",
+   "tomatoes",
+   true
+  ],
+  [
+   "Milk",
+   "milk ",
+   true
+  ],
+  [
+   "Henderson's Relish",
+   "hendersons relish",
+   true
+  ],
+  [
+   "Milk",
+   "Oat milk",
+   false
+  ]
+ ]
+}

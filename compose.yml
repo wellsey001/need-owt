@@ -1,0 +1,21 @@
+# Need Owt? server. On Unraid: Docker tab → Compose → Add New Stack → paste this in → Compose Up.
+name: need-owt
+
+services:
+  need-owt:
+    image: ghcr.io/wellsey001/need-owt:latest
+    container_name: need-owt
+    restart: unless-stopped
+    ports:
+      - "42070:42070"
+    volumes:
+      - /mnt/user/appdata/need-owt:/data
+    environment:
+      TZ: Europe/London
+      # Optional: your own setup code (8 or more letters and numbers). Without one, a code is made up and shown in the log.
+      SETUP_CODE: ${SETUP_CODE:-}
+      # Daily copies of the database kept in /data/backups
+      KEEP_BACKUPS: ${KEEP_BACKUPS:-7}
+    labels:
+      net.unraid.docker.icon: https://raw.githubusercontent.com/wellsey001/need-owt/main/docs/icon.png
+      net.unraid.docker.webui: http://[IP]:[PORT:42070]/

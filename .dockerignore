@@ -1,0 +1,9 @@
+.git
+.github
+android
+docs
+unraid
+data
+server/data
+server/test
+*.md

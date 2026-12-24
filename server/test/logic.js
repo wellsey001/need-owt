@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { Aisles, parse, split, keyOf, apply, arrange, suggest } from '../web/logic.js';
+const read = (f) => JSON.parse(fs.readFileSync(new URL(`../../shared/${f}`, import.meta.url)));
+const cases = read('cases.json');
+const aisles = new Aisles(read('aisles.json'));
+const bad = [];
+const check = (what, got, want) => { try { assert.deepEqual(got, want); } catch { bad.push(`${what}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`); } };
+for (const [s, name, qty] of cases.parse) check(`parse "${s}"`, parse(s), { name, qty });
+for (const [s, a] of cases.guess) check(`guess "${s}"`, aisles.guess(s), a);
+for (const [s, l] of cases.split) check(`split "${s}"`, split(s), l);
+for (const [a, b, same] of cases.same) check(`same "${a}" "${b}"`, keyOf(a) === keyOf(b), same);
+const st = { me: { id: 'm' }, lists: [{ id: 'l', items: [], history: [{ name: 'Milk', regular: true }, { name: 'Oat milk', regular: false }] }] };
+const after = apply(st, [{ t: 'add', id: '1', list: 'l', name: 'Milk', aisle: 'dairy', at: 1 }, { t: 'add', id: '2', list: 'l', name: 'Apples', aisle: 'veg', at: 2 }, { t: 'set', id: '1', list: 'l', done: true, at: 3 }]);
+check('apply leaves the original alone', st.lists[0].items.length, 0);
+check('arrange', arrange(after.lists[0], aisles, true).groups.map((g) => g.id), ['veg']);
+check('suggest regulars', suggest(st.lists[0], '').map((h) => h.name), ['Milk']);
+check('suggest typed', suggest(st.lists[0], 'mi').map((h) => h.name), ['Milk', 'Oat milk']);
+if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
+console.log('logic: ok');

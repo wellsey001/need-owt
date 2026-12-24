@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>need-owt</Name>
+  <Repository>ghcr.io/wellsey001/need-owt:latest</Repository>
+  <Registry>https://github.com/wellsey001/need-owt/pkgs/container/need-owt</Registry>
+  <Network>bridge</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/wellsey001/need-owt</Support>
+  <Project>https://github.com/wellsey001/need-owt</Project>
+  <Overview>Shared shopping lists: the server for the Need Owt? Android app, with a web version built in. The setup code for the first person to join is in the container's log.</Overview>
+  <Category>Productivity:</Category>
+  <Icon>https://raw.githubusercontent.com/wellsey001/need-owt/main/docs/icon.png</Icon>
+  <WebUI>http://[IP]:[PORT:42070]/</WebUI>
+  <Config Name="Port" Target="42070" Default="42070" Mode="tcp" Description="Web version and app connections" Type="Port" Display="always" Required="true" Mask="false">42070</Config>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/need-owt" Mode="rw" Description="The database and its daily backups" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/need-owt</Config>
+  <Config Name="Setup code" Target="SETUP_CODE" Default="" Mode="" Description="Optional. Your own code for joining the server, 8 or more letters and numbers. Leave blank and one is made up and shown in the log." Type="Variable" Display="always" Required="false" Mask="true"></Config>
+  <Config Name="Backups to keep" Target="KEEP_BACKUPS" Default="7" Mode="" Description="Daily copies of the database. 0 turns them off." Type="Variable" Display="advanced" Required="false" Mask="false">7</Config>
+</Container>

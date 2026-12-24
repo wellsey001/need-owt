@@ -1,0 +1,14 @@
+<resources>
+    <style name="Theme.NeedOwt" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">@color/link</item>
+        <item name="android:colorPrimary">@color/red</item>
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:navigationBarColor">@color/bg</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <!-- Android's own launch screen: plain, in the colour the opening animation starts on -->
+        <item name="android:windowSplashScreenBackground">#FFD92B2B</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+    </style>
+</resources>

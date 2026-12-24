@@ -1,0 +1,12 @@
+<resources>
+    <color name="bg">#EDF0F4</color>
+    <color name="red">#D92B2B</color>
+    <color name="ic_launcher_back">#D92B2B</color>
+    <color name="w_card">#FFFFFF</color>
+    <color name="w_text">#1C1530</color>
+    <color name="w_sub">#5A566B</color>
+    <color name="w_line">#D5D9E2</color>
+    <color name="glo">#FFEB1A</color>
+    <color name="ink">#1C1530</color>
+    <color name="link">#B31F1F</color>
+</resources>

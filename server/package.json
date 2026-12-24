@@ -1,0 +1,14 @@
+{
+  "name": "need-owt-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/index.js",
+    "test": "node test/logic.js && node --disable-warning=ExperimentalWarning test/api.js"
+  },
+  "license": "MIT"
+}

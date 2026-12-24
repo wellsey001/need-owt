@@ -1,0 +1,9 @@
+<resources>
+    <color name="bg">#14121C</color>
+    <color name="red">#B92424</color>
+    <color name="w_card">#221F2D</color>
+    <color name="w_text">#F3F1F8</color>
+    <color name="w_sub">#AFAABF</color>
+    <color name="w_line">#37334A</color>
+    <color name="link">#FF8F85</color>
+</resources>
