@@ -7,7 +7,7 @@ end() { pkill -f src/index.js; adb logcat -d -b crash > "$OUT/crash.txt"; if [ -
 alive() { adb shell true || { echo "The emulator has died"; end; }; }
 S=http://127.0.0.1:42070
 (cd server && SETUP_CODE=SETUPCODE1 DATA_DIR=/tmp/needowt node src/index.js > /tmp/server.log 2>&1 &)
-sleep 2
+for _ in $(seq 30); do curl -sf $S/api/health >/dev/null && break; sleep 1; done
 post() { curl -s -X POST -H "Authorization: Bearer $BOB" -d "$2" "$S$1"; }
 BOB=$(curl -s -X POST -d '{"code":"SETUPCODE1","name":"Bob"}' $S/api/join | python3 -c 'import json,sys;print(json.load(sys.stdin)["token"])')
 LIST=$(post /api/lists '{"name":"Big shop"}' | python3 -c 'import json,sys;print(json.load(sys.stdin)["list"])')
