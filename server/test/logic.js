@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { Aisles, Reader, inOrder, atShop, parse, split, keyOf, apply, arrange, suggest } from '../web/logic.js';
+import { Aisles, Reader, mergeNotes, inOrder, atShop, parse, split, keyOf, apply, arrange, suggest } from '../web/logic.js';
 const read = (f) => JSON.parse(fs.readFileSync(new URL(`../../shared/${f}`, import.meta.url)));
 const cases = read('cases.json');
 const aisles = new Aisles(read('aisles.json'));
@@ -18,6 +18,7 @@ check('suggest regulars', suggest(st.lists[0], '').map((h) => h.name), ['Milk'])
 check('suggest typed', suggest(st.lists[0], 'mi').map((h) => h.name), ['Milk', 'Oat milk']);
 const reader = new Reader(read('words.json'), aisles);
 for (const [s, name, qty] of cases.thing) check(`thing "${s}"`, reader.thing(s), { name, qty });
+for (const [now, was, mine, want] of cases.notes) check(`notes ${JSON.stringify([now, was, mine])}`, mergeNotes(now, was, mine), want);
 for (const [s, name, qty] of cases.meal) check(`meal "${s}"`, reader.mealLine(s), { name, qty });
 for (const [s, l] of cases.message) check(`message "${s}"`, reader.message(s).filter((t) => t.on).map((t) => t.name), l);
 for (const [s, w] of cases.spoken) check(`spoken "${s}"`, reader.spoken(s), w);

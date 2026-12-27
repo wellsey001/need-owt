@@ -14,6 +14,7 @@ Shared shopping lists that live on your own server. An Android app, a web versio
 - Scan the barcode on an empty packet, or say what you need
 - Save the things for a meal, and add them all with a tap
 - "I'm at the shop" tells everyone, and puts the aisles in that shop's order
+- Notes for each list, for brands, sizes and what not to get
 - Can't get something? It comes back next time you shop
 - Home screen widget you can tick things off from
 - An alert when someone adds something

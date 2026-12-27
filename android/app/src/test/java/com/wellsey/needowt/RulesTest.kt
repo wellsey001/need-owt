@@ -70,6 +70,12 @@ class RulesTest {
         assertEquals(null, Release.from(o))
     }
 
+    @Test fun mergesNotes() {
+        rows("notes").forEach { assertEquals(it.toString(), it.getString(3), Rules.mergeNotes(it.getString(0), it.getString(1), it.getString(2))) }
+        val s = state(Item("1", "Milk", by = "b")).with(listOf(JSONObject().put("t", "notes").put("id", "notes").put("list", "l").put("was", "").put("notes", "Brown bread")))
+        assertEquals("Brown bread" to 1, s.lists[0].notes to s.lists[0].open.size)
+    }
+
     @Test fun shopNewsOnce() {
         val old = state()
         val now = old.copy(lists = listOf(old.lists[0].copy(trip = Shopping("b", System.currentTimeMillis(), "Aldi"))))

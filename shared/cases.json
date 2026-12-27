@@ -486,5 +486,49 @@
    "Tomatoes",
    "2 tins"
   ]
+ ],
+ "notes": [
+  [
+   "",
+   "",
+   "Get brown",
+   "Get brown"
+  ],
+  [
+   "a\nb",
+   "a\nb",
+   "a",
+   "a"
+  ],
+  [
+   "a\nBob's",
+   "a",
+   "a\nmine",
+   "a\nmine\nBob's"
+  ],
+  [
+   "b",
+   "a\nb",
+   "a\nb\nc",
+   "b\nc"
+  ],
+  [
+   "a\nmine",
+   "a",
+   "a\nmine",
+   "a\nmine"
+  ],
+  [
+   "",
+   "a",
+   "",
+   ""
+  ],
+  [
+   "x",
+   "",
+   "",
+   "x"
+  ]
  ]
 }

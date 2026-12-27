@@ -27,6 +27,8 @@ data class ShopList(
     val id: String, val name: String, val owner: String, val members: List<Person>, val items: List<Item>,
     val history: List<Past>, val learned: Map<String, String>,
     val shops: List<Shop> = emptyList(), val meals: List<Meal> = emptyList(), val trip: Shopping? = null,
+    /** Null when the server's too old to have notes. */
+    val notes: String? = null,
 ) {
     /** It lapses after two hours, in case they forget to say they've finished. */
     val shopping get() = trip?.takeIf { System.currentTimeMillis() - it.at < 2 * 3_600_000 }
@@ -60,10 +62,12 @@ data class State(val me: Person, val rev: Long, val lists: List<ShopList>) {
     fun with(ops: List<JSONObject>): State {
         if (ops.isEmpty()) return this
         val by = ops.groupBy { it.optString("list") }
-        return copy(lists = lists.map { l -> by[l.id]?.let { mine -> l.copy(items = mine.fold(l.items) { items, op -> step(items, op) }) } ?: l })
+        return copy(lists = lists.map { l -> by[l.id]?.let { mine -> l.copy(items = mine.fold(l.items) { items, op -> step(items, op) },
+            notes = mine.filter { it.optString("t") == "notes" }.fold(l.notes) { n, op -> Rules.mergeNotes(n.orEmpty(), op.optString("was"), op.optString("notes")) }) } ?: l })
     }
 
     private fun step(items: List<Item>, op: JSONObject): List<Item> {
+        if (op.optString("t") == "notes") return items
         val id = op.optString("id")
         val at = op.optLong("at")
         val had = items.any { it.id == id }
@@ -112,6 +116,7 @@ data class State(val me: Person, val rev: Long, val lists: List<ShopList>) {
                 l.optJSONArray("shops")?.objects().orEmpty().map { s -> Shop(s.getString("id"), s.getString("name"), s.getJSONArray("aisles").strings()) },
                 l.optJSONArray("meals")?.objects().orEmpty().map { m -> Meal(m.getString("id"), m.getString("name"), m.getJSONArray("items").objects().map { Thing(it.getString("name"), it.optString("qty")) }) },
                 l.optJSONObject("shopping")?.let { Shopping(it.getString("by"), it.getLong("at"), it.optString("shop")) },
+                if (l.has("notes")) l.optString("notes") else null,
             )
         })
 

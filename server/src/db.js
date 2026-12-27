@@ -51,6 +51,7 @@ column('items', 'out', 'INTEGER NOT NULL DEFAULT 0');
 column('lists', 'shop_by', 'TEXT');
 column('lists', 'shop_at', 'INTEGER');
 column('lists', 'shop_name', 'TEXT');
+column('lists', 'notes', "TEXT NOT NULL DEFAULT ''");
 
 const ready = new Map();
 /** A prepared statement, kept for next time. */

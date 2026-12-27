@@ -49,6 +49,8 @@ adb shell input swipe 540 1700 540 700; sleep 1; tap "Clear"; sleep 1; tap "Undo
 tap "Edit Milk"; shot 07-edit 1; adb shell input keyevent KEYCODE_BACK; adb shell input keyevent KEYCODE_BACK; sleep 1; icon; sleep 3
 tap "Shared with 2 people"; tap "Invite someone"; shot 08-share 2; adb shell input keyevent KEYCODE_BACK
 tap "Big shop. Switch list"; shot 09-lists 1; adb shell input keyevent KEYCODE_BACK
+# Notes
+tap "Add notes"; tap 'Any brown bread is fine[^"]*'; adb shell input text "Not%sthe%sown-brand%sbeans"; sleep 2; shot 09aa-notes 1; adb shell input keyevent KEYCODE_BACK; sleep 1; tap "Save"; shot 09ab-notes 2; tap "Notes"; shot 09ac-notes 2; see "Not the own-brand beans"
 # A message shared from another app
 adb shell "am start -a android.intent.action.SEND -t text/plain -n $PKG/.MainActivity --es android.intent.extra.TEXT 'Can you get jam, crisps and 2 tins of beans please x'"
 shot 09a-shared 3; tap "Add 3"; see "Beans, 2 tins"

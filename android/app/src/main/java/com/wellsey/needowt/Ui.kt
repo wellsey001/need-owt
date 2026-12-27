@@ -99,7 +99,7 @@ fun View.press(radius: Int, light: Boolean = Pal.dark, onClick: () -> Unit) {
 
 /** Line icons on a 24-unit grid. */
 class Icon(ctx: Context, private val kind: Kind, private val color: Int, width: Float = 2.3f) : View(ctx) {
-    enum class Kind { MIC, SHOP, SCAN, BOOK, POT, PLUS, BACK, GEAR, EDIT, DOWN, TICK, CLOSE, SHARE }
+    enum class Kind { NOTE, MIC, SHOP, SCAN, BOOK, POT, PLUS, BACK, GEAR, EDIT, DOWN, TICK, CLOSE, SHARE }
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -122,6 +122,7 @@ class Icon(ctx: Context, private val kind: Kind, private val color: Int, width: 
         c.translate((width - 24 * s) / 2, (height - 24 * s) / 2)
         c.scale(s, s)
         when (kind) {
+            Kind.NOTE -> { c.lines(6f, 3.5f, 15f, 3.5f, 19f, 7.5f, 19f, 20.5f, 6f, 20.5f, 6f, 3.5f); c.lines(9.5f, 9f, 12.5f, 9f); c.lines(9.5f, 13f, 15.5f, 13f); c.lines(9.5f, 17f, 15.5f, 17f) }
             Kind.MIC -> {
                 c.drawRoundRect(9f, 3.5f, 15f, 14.5f, 3f, 3f, paint)
                 c.drawArc(5.5f, 5f, 18.5f, 18f, 0f, 180f, false, paint)
@@ -215,7 +216,7 @@ fun Context.field(hint: String, value: String = "", max: Int = 120, caps: Int = 
 }
 
 /** A box for several lines. */
-fun Context.area(hint: String, value: String = "") = field(hint, value, 8000).apply {
+fun Context.area(hint: String, value: String = "", max: Int = 8000) = field(hint, value, max).apply {
     isSingleLine = false
     inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE
     gravity = Gravity.TOP

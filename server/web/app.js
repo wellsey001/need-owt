@@ -38,6 +38,7 @@ function h(tag, props, ...kids) {
 }
 const PATHS = {
   mic: 'M12 3.5a3 3 0 00-3 3v5a3 3 0 006 0v-5a3 3 0 00-3-3M5.5 11.5a6.5 6.5 0 0013 0M12 18v3', shop: 'M4 10v10h16V10M3 10l2-6h14l2 6a3 3 0 01-6 0 3 3 0 01-6 0 3 3 0 01-6 0M10 20v-5h4v5', scan: 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 8v8M12 8v8M16 8v8', book: 'M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5v13', pot: 'M4 10h16v6a4 4 0 01-4 4H8a4 4 0 01-4-4zM2 10h20M9 6.5V4M14 6.5V4', no: 'M7 12h10',
+  note: 'M6 3.5h9l4 4v13H6zM9.5 9h3M9.5 13h6M9.5 17h6',
   tick: 'M5 12.5l5 5L19 7', plus: 'M12 5v14M5 12h14', close: 'M6 6l12 12M18 6L6 18', down: 'M6 9l6 6 6-6',
   edit: 'M4 20l1-4.5L16 4.5 19.5 8 8.5 19zM13.5 7L17 10.5', share: 'M9 11a4 4 0 100-8 4 4 0 000 8M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M19 8v6M16 11h6', gear: 'M4 7h8M18 7h2M4 17h2M12 17h8M15 4.4a2.6 2.6 0 100 5.2 2.6 2.6 0 000-5.2M9 14.4a2.6 2.6 0 100 5.2 2.6 2.6 0 000-5.2',
 };
@@ -255,7 +256,8 @@ function draw() {
     ...(!a.open.length ? [h('div.empty', null, h('img', { src: '/icon.svg', alt: '' }), h('h2', null, a.done.length || a.out.length ? 'That’s the lot' : 'Need owt?'),
       h('p', null, a.done.length || a.out.length ? 'Nothing left to find.' : 'Add things below. Try “2 pints of milk, eggs, bread” to add several at once.'))] : []),
     ...(a.out.length ? [h('div.trolley', null, h('h2', null, `Couldn’t get (${a.out.length})`)), h('div.rows', null, a.out.map((i) => row(l, i)))] : []),
-    ...(a.done.length ? [h('div.trolley', null, h('h2', null, `In the trolley (${a.done.length})`), h('button.btn.quiet.small', { onclick: () => clearDone(l, a.done) }, 'Clear')), h('div.rows', null, a.done.map((i) => row(l, i)))] : []));
+    ...(a.done.length ? [h('div.trolley', null, h('h2', null, `In the trolley (${a.done.length})`), h('button.btn.quiet.small', { onclick: () => clearDone(l, a.done) }, 'Clear')), h('div.rows', null, a.done.map((i) => row(l, i)))] : []),
+    ...(l.notes ? [h('section', { id: 'notes' }, h('div.trolley', null, h('h2', null, 'Notes'), h('button.btn.quiet.small', { onclick: () => editNotes(l) }, 'Edit')), h('div.notes', null, l.notes))] : []));
   known = ids; known.list = l.id;
   if (focus) main.querySelector(`[data-id="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
   document.title = a.open.length ? `${l.name} (${a.open.length}) · Need Owt?` : `${l.name} · Need Owt?`;
@@ -591,13 +593,35 @@ function square(rows) {
 
 // ---------- at the shop ----------
 
+/** What to know about this list as a whole: brands, sizes, what not to get. */
+function editNotes(l) {
+  const was = l.notes || '';
+  const d = sheet('Notes', form([
+    h('p', null, l.members.length > 1 ? 'Everyone on this list can see and change these.' : 'These stay with this list.'),
+    h('textarea.in', { name: 'notes', rows: 8, value: was, maxLength: 4000, 'aria-label': 'Notes', placeholder: 'Any brown bread is fine\nNot the own-brand beans\nNo nuts, Sam’s coming' }),
+    h('button.btn', { type: 'submit' }, 'Save'),
+  ], (f) => {
+    const notes = f.elements.notes.value.trim();
+    d.close();
+    if (notes !== was) change({ t: 'notes', id: 'notes', list: l.id, was, notes });
+  }));
+}
+
+const bannerAnd = (l, ...kids) => h('div', null, h('div.banner', null, ...kids), l.notes && h('div.shopbar', null, notesButton(l)));
+
+/** Goes to the notes, or starts some. */
+const notesButton = (l) => h('button.btn.quiet.small', { onclick: () => {
+  const at = document.getElementById('notes');
+  if (at) at.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' }); else editNotes(l);
+} }, icon('note'), l.notes ? 'Notes' : 'Add notes');
+
 function shopBar(l, shop) {
   const at = atShop(l);
   const quiet = async (go) => { try { take(await go()); } catch (e) { toast(e.message); } };
-  if (at && at.by === state.me.id) return h('div.banner', null, h('span', null, `You’re at ${at.shop || 'the shop'}`, h('small', null, l.members.length > 1 ? 'Everyone knows. New things show up here.' : shop ? `Aisles are in ${shop.name} order.` : '')),
+  if (at && at.by === state.me.id) return bannerAnd(l, h('span', null, `You’re at ${at.shop || 'the shop'}`, h('small', null, l.members.length > 1 ? 'Everyone knows. New things show up here.' : shop ? `Aisles are in ${shop.name} order.` : '')),
     h('button', { onclick: () => quiet(() => call('POST', `/api/lists/${l.id}/shopping`, { on: false })) }, 'Finished'));
-  if (at) return h('div.banner', null, h('span', null, `${l.members.find((p) => p.id === at.by)?.name || 'Someone'} is at ${at.shop || 'the shop'}`, h('small', null, 'Need owt? Add it now.')));
-  return h('div.shopbar', null, h('button.btn.quiet.small', { onclick: goShopping }, icon('shop'), shop ? `I’m at the shop (${shop.name})` : 'I’m at the shop'));
+  if (at) return bannerAnd(l, h('span', null, `${l.members.find((p) => p.id === at.by)?.name || 'Someone'} is at ${at.shop || 'the shop'}`, h('small', null, 'Need owt? Add it now.')));
+  return h('div.shopbar', null, notesButton(l), h('button.btn.quiet.small', { onclick: goShopping }, icon('shop'), shop ? `I’m at the shop (${shop.name})` : 'I’m at the shop'));
 }
 
 function goShopping() {

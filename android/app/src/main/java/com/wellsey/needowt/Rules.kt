@@ -46,6 +46,17 @@ object Rules {
         return tidy(s) to ""
     }
 
+    /**
+     * A list's notes after an edit. [was] is what they said when the person started, [mine] is what they left, and
+     * [now] is what they say by then. If someone else has changed them in between, both people's lines are kept.
+     */
+    fun mergeNotes(now: String, was: String, mine: String): String {
+        if (now == was) return mine
+        val n = now.split("\n"); val w = was.split("\n"); val m = mine.split("\n")
+        val kept = m.filter { it.isBlank() || it !in w || it in n }
+        return (kept + n.filter { it.isNotBlank() && it !in w && it !in m }).joinToString("\n").trim()
+    }
+
     private val COMMAS = Regex("\\n|(?<!\\d),|,(?!\\d)")
     private val BULLET = Regex("^\\s*[-•*]\\s*")
 
