@@ -363,7 +363,7 @@ class MainActivity : Activity() {
     private fun notesButton(l: ShopList) = pill(Icon.Kind.NOTE, if (l.notes.isNullOrEmpty()) "Add notes" else "Notes") {
         val at = notes
         if (at == null) editNotes(l) else scroll.smoothScrollTo(0, at.top)
-    }
+    }.apply { if (!l.notes.isNullOrEmpty()) contentDescription = "Go to the notes" }
 
     private fun showNotes(l: ShopList) {
         notes = null

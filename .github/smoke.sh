@@ -50,7 +50,7 @@ tap "Edit Milk"; shot 07-edit 1; adb shell input keyevent KEYCODE_BACK; adb shel
 tap "Shared with 2 people"; tap "Invite someone"; shot 08-share 2; adb shell input keyevent KEYCODE_BACK
 tap "Big shop. Switch list"; shot 09-lists 1; adb shell input keyevent KEYCODE_BACK
 # Notes
-tap "Add notes"; tap 'Any brown bread is fine[^"]*'; adb shell input text "Not%sthe%sown-brand%sbeans"; sleep 2; shot 09aa-notes 1; adb shell input keyevent KEYCODE_BACK; sleep 1; tap "Save"; shot 09ab-notes 2; tap "Notes"; shot 09ac-notes 2; see "Not the own-brand beans"
+tap "Add notes"; tap 'Any brown bread is fine[^"]*'; adb shell input text "Not%sthe%sown-brand%sbeans"; sleep 2; shot 09aa-notes 1; adb shell input keyevent KEYCODE_BACK; sleep 1; tap "Save"; shot 09ab-notes 2; tap "Go to the notes"; shot 09ac-notes 2; see "Not the own-brand beans"
 # A message shared from another app
 adb shell "am start -a android.intent.action.SEND -t text/plain -n $PKG/.MainActivity --es android.intent.extra.TEXT 'Can you get jam, crisps and 2 tins of beans please x'"
 shot 09a-shared 3; tap "Add 3"; see "Beans, 2 tins"
@@ -74,6 +74,7 @@ adb shell cmd statusbar collapse
 adb shell cmd uimode night no
 # Updating itself to the version people have now
 adb shell dumpsys package $PKG | grep -m1 versionName
+echo "GitHub says to this machine: $(curl -s -o /dev/null -w '%{http_code}' https://api.github.com/repos/wellsey001/need-owt/releases/latest)"
 adb shell appops set $PKG REQUEST_INSTALL_PACKAGES allow
 adb shell am force-stop $PKG; icon; sleep 6; shot 15a-update-bar 1; tap "Update"; shot 15b-update 1; tap "Update"; shot 15c-updating 1; sleep 12; shot 15d-confirm 1; tap "Update"; sleep 15
 adb shell dumpsys package $PKG | grep -m1 versionName
