@@ -156,6 +156,13 @@ try {
   assert.equal((await call(B, 'GET', '/api/push')).on, false);
   await op(A, ...['yeast', 'jam', 'tea', 'ham'].map((id) => ({ t: 'set', id, list: L, gone: true, at: Date.now() })));
 
+  // Notes: two people editing at once both get kept
+  st = await op(A, { t: 'notes', id: 'notes', list: L, was: '', notes: 'Not the own-brand beans\r\nBrown bread', at: Date.now() });
+  assert.equal(st.lists[0].notes, 'Not the own-brand beans\nBrown bread');
+  await op(B, { t: 'notes', id: 'notes', list: L, was: st.lists[0].notes, notes: `${st.lists[0].notes}\nBob: oat milk`, at: Date.now() });
+  st = await op(A, { t: 'notes', id: 'notes', list: L, was: 'Not the own-brand beans\nBrown bread', notes: 'Brown bread\nAnn: no nuts', at: Date.now() });
+  assert.equal(st.lists[0].notes, 'Brown bread\nAnn: no nuts\nBob: oat milk');
+
   // Shops and meals
   const shop = await call(A, 'POST', `/api/lists/${L}/shops`, { name: 'Aldi', aisles: ['pets', 'veg'] });
   assert.deepEqual(shop.state.lists[0].shops.map((x) => [x.name, x.aisles]), [['Aldi', ['pets', 'veg']]]);
@@ -185,7 +192,8 @@ try {
   const eve = await call(null, 'POST', '/api/join', { code: s.setup, name: 'Eve' });
   const E = eve.token;
   assert.equal(eve.state.lists.length, 0);
-  await op(E, { t: 'set', id: 'milk', list: L, name: 'Nowt', at: Date.now() }, { t: 'add', id: 'evil', list: L, name: 'Nowt', at: Date.now() });
+  await op(E, { t: 'set', id: 'milk', list: L, name: 'Nowt', at: Date.now() }, { t: 'add', id: 'evil', list: L, name: 'Nowt', at: Date.now() }, { t: 'notes', id: 'notes', list: L, was: '', notes: 'Nowt' });
+  assert.ok(!(await call(A, 'GET', '/api/state')).lists[0].notes.includes('Nowt'));
   const eveList = (await call(E, 'POST', '/api/lists', { name: 'Mine' })).list;
   await op(E, { t: 'set', id: 'milk', list: eveList, name: 'Nowt', at: Date.now() });
   assert.deepEqual(items(await call(A, 'GET', '/api/state')).map((i) => i.name), ['Milk']);

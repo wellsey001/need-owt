@@ -346,19 +346,68 @@ class MainActivity : Activity() {
         }, lp(MATCH, WRAP).apply { bottomMargin = dp(12) })
     }
 
+    private fun pill(kind: Icon.Kind, text: String, go: () -> Unit) = hbox().apply {
+        background = rounded(Pal.field, dp(12), dp(1.5f), Pal.line)
+        minimumHeight = dp(44)
+        pad(12, 0, 15, 0)
+        addView(Icon(context, kind, Pal.text), lp(dp(20), dp(20)))
+        addView(label(text, 15f, font = Font.BOLD, lines = 1).apply { maxWidth = dp(200) }, lp(WRAP, WRAP).apply { marginStart = dp(8) })
+        press(dp(12), onClick = go)
+    }
+
+    // ---------- notes ----------
+
+    private var notes: View? = null
+
+    /** Goes to the notes at the bottom, or starts some. */
+    private fun notesButton(l: ShopList) = pill(Icon.Kind.NOTE, if (l.notes.isNullOrEmpty()) "Add notes" else "Notes") {
+        val at = notes
+        if (at == null) editNotes(l) else scroll.smoothScrollTo(0, at.top)
+    }.apply { if (!l.notes.isNullOrEmpty()) contentDescription = "Go to the notes" }
+
+    private fun showNotes(l: ShopList) {
+        notes = null
+        if (l.notes.isNullOrEmpty()) return
+        val head = hbox().apply {
+            addView(label("Notes", 22f, font = Font.SIGN).apply { isAccessibilityHeading = true }, lp(0, WRAP, 1f))
+            addView(quiet("Edit", small = true) { editNotes(l) })
+        }
+        notes = head
+        rows.addView(head, lp(MATCH, WRAP).apply { topMargin = dp(22); bottomMargin = dp(6); marginStart = dp(4) })
+        rows.addView(cardBox().apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(View(context).apply { setBackgroundColor(Pal.GLO) }, lp(dp(6), MATCH))
+            addView(label(l.notes, 17f).apply { pad(14, 14, 16, 14) }, lp(0, WRAP, 1f))
+        }, lp(MATCH, WRAP))
+    }
+
+    /** What to know about this list as a whole: brands, sizes, what not to get. */
+    private fun editNotes(l: ShopList) {
+        val was = l.notes ?: return say("Your server needs updating before this works. On Unraid, update the need-owt container.")
+        Sheet(this, "Notes").apply {
+            words(if (l.shared) "Everyone on this list can see and change these." else "These stay with this list.")
+            val f = area("Any brown bread is fine\nNot the own-brand beans\nNo nuts, Sam's coming", was, 4000)
+            add(f)
+            add(primary("Save") {
+                val now = f.text.toString().trim()
+                dismiss()
+                if (now != was) Store.change(listOf(JSONObject().put("t", "notes").put("id", "notes").put("list", l.id).put("was", was).put("notes", now)))
+            })
+            if (was.isEmpty()) typeIn(f)
+            show()
+        }
+    }
+
     /** Who's shopping, or the button to say you are. */
     private fun shopBar(state: State, l: ShopList) {
         val s = l.shopping
         val shop = Store.shop(l)
         if (s == null) {
             rows.addView(hbox().apply {
-                background = rounded(Pal.field, dp(12), dp(1.5f), Pal.line)
-                minimumHeight = dp(44)
-                pad(12, 0, 15, 0)
-                addView(Icon(context, Icon.Kind.SHOP, Pal.text), lp(dp(20), dp(20)))
-                addView(label(if (shop == null) "I'm at the shop" else "I'm at the shop (${shop.name})", 15f, font = Font.BOLD), lp(WRAP, WRAP).apply { marginStart = dp(8) })
-                press(dp(12)) { goShopping() }
-            }, lp(WRAP, WRAP).apply { gravity = Gravity.END; bottomMargin = dp(12) })
+                gravity = Gravity.END
+                addView(notesButton(l))
+                addView(pill(Icon.Kind.SHOP, if (shop == null) "I'm at the shop" else "I'm at the shop (${shop.name})") { goShopping() }, lp(WRAP, WRAP).apply { marginStart = dp(8) })
+            }, lp(MATCH, WRAP).apply { bottomMargin = dp(12) })
             return
         }
         val mine = s.by == state.me.id
@@ -376,7 +425,8 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER; pad(12, 0, 12, 0); minHeight = dp(48)
                 press(dp(8), light = true) { Store.ask("POST", "/api/lists/${l.id}/shopping", JSONObject().put("on", false)) { _, e -> if (e != null) say(e) } }
             })
-        }, lp(MATCH, WRAP).apply { bottomMargin = dp(18) })
+        }, lp(MATCH, WRAP).apply { bottomMargin = dp(if (l.notes.isNullOrEmpty()) 18 else 10) })
+        if (!l.notes.isNullOrEmpty()) rows.addView(notesButton(l), lp(WRAP, WRAP).apply { gravity = Gravity.END; bottomMargin = dp(12) })
     }
 
     private fun goShopping(): Sheet = Sheet(this, "Which shop?").apply {
@@ -550,6 +600,7 @@ class MainActivity : Activity() {
             }, lp(MATCH, WRAP).apply { topMargin = dp(8); bottomMargin = dp(6); marginStart = dp(4) })
             rows.addView(card(state, l, done), lp(MATCH, WRAP))
         }
+        showNotes(l)
         drawChips()
         micOrAdd()
     }

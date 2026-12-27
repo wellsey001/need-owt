@@ -1,12 +1,15 @@
 // Lists and what's on them.
 import crypto from 'node:crypto';
 import { bump, q, rev, tx } from './db.js';
-import { atShop, keyOf } from '../web/logic.js';
+import { atShop, keyOf, mergeNotes } from '../web/logic.js';
 
 const DAY = 86_400_000;
 export const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 export const newId = () => crypto.randomBytes(12).toString('base64url');
 export const text = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, max) : '');
+
+/** Text that's allowed more than one line. */
+const lines = (v) => (typeof v === 'string' ? v.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]+/g, ' ').slice(0, 4000).trim() : '');
 
 export const isMember = (list, person) => !!q('SELECT 1 FROM members WHERE list = ? AND person = ?').get(list, person);
 export const membersOf = (list) => q('SELECT person FROM members WHERE list = ?').all(list).map((r) => r.person);
@@ -41,11 +44,11 @@ function history(list, now) {
 
 export function stateFor(person, now = Date.now()) {
   const me = q('SELECT id, name, colour FROM people WHERE id = ?').get(person);
-  const lists = q('SELECT l.id, l.name, l.owner, l.shop_by, l.shop_at, l.shop_name FROM lists l JOIN members m ON m.list = l.id WHERE m.person = ? ORDER BY m.joined, l.created').all(person);
+  const lists = q('SELECT l.id, l.name, l.owner, l.shop_by, l.shop_at, l.shop_name, l.notes FROM lists l JOIN members m ON m.list = l.id WHERE m.person = ? ORDER BY m.joined, l.created').all(person);
   return {
     me, rev: rev(),
     lists: lists.map((l) => ({
-      id: l.id, name: l.name, owner: l.owner,
+      id: l.id, name: l.name, owner: l.owner, notes: l.notes,
       shopping: atShop({ shopping: l.shop_by && { by: l.shop_by, at: l.shop_at, shop: l.shop_name || '' } }, now),
       shops: q('SELECT id, name, aisles FROM shops WHERE list = ? ORDER BY name').all(l.id).map((s) => ({ ...s, aisles: JSON.parse(s.aisles) })),
       meals: q('SELECT id, name, items FROM meals WHERE list = ? ORDER BY name').all(l.id).map((m) => ({ ...m, items: JSON.parse(m.items) })),
@@ -78,6 +81,14 @@ export function applyOps(person, ops, theirNow) {
       const list = text(op.list, 40);
       if (!id || !isMember(list, person)) continue;
       const at = Math.round(Math.min(now, (Number.isFinite(op.at) ? op.at : now) + skew));
+      if (op.t === 'notes') {
+        const had = q('SELECT notes FROM lists WHERE id = ?').get(list).notes;
+        const next = lines(mergeNotes(had, lines(op.was), lines(op.notes)));
+        if (next === had) continue;
+        q('UPDATE lists SET notes = ? WHERE id = ?').run(next, list);
+        touched.add(list);
+        continue;
+      }
       const old = q('SELECT * FROM items WHERE id = ?').get(id);
       if (op.t === 'add') {
         const name = text(op.name, FIELDS.name);

@@ -184,6 +184,17 @@ export class Aisles {
   }
 }
 
+/**
+ * A list's notes after an edit. [was] is what they said when the person started, [mine] is what they left, and
+ * [now] is what they say by then. If someone else has changed them in between, both people's lines are kept.
+ */
+export function mergeNotes(now, was, mine) {
+  if (now === was) return mine;
+  const [n, w, m] = [now, was, mine].map((t) => t.split('\n'));
+  const kept = m.filter((l) => !l.trim() || !w.includes(l) || n.includes(l));
+  return [...kept, ...n.filter((l) => l.trim() && !w.includes(l) && !m.includes(l))].join('\n').trim();
+}
+
 /** Puts changes the server hasn't had yet on top of what it last sent. */
 export function apply(state, ops) {
   if (!ops.length) return state;
@@ -191,6 +202,7 @@ export function apply(state, ops) {
   for (const op of ops) {
     const l = lists.find((x) => x.id === op.list);
     if (!l) continue;
+    if (op.t === 'notes') { l.notes = mergeNotes(l.notes || '', op.was, op.notes); continue; }
     const it = l.items.find((i) => i.id === op.id);
     if (op.t === 'add') {
       if (!it) l.items.push({ id: op.id, name: op.name, qty: op.qty || '', note: op.note || '', aisle: op.aisle || 'other', done: false, gone: false, out: false, by: state.me.id, at: op.at });
